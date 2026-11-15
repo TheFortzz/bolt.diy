@@ -74,6 +74,8 @@ const mimes = {
 };
 
 const baseDir = path.resolve(fs.existsSync('/home/project') ? '/home/project' : process.cwd());
+var suffixListCache = [];
+var suffixListAt = 0;
 const normalizeServerPreviewHtml = (${normalizeServerPreviewHtml.toString()});
 const threeCompatModuleSource = ${JSON.stringify(staticPreviewThreeCompatModuleSource)};
 ${staticPreviewModuleHintsHelperSource}
@@ -117,6 +119,31 @@ const handler = function (req, res) {
   if (!file && (cleanUrl.endsWith('.html') || !path.extname(cleanUrl))) {
     const defaultIndex = path.join(baseDir, 'index.html');
     if (fs.existsSync(defaultIndex)) file = defaultIndex;
+  }
+
+  if (!file) {
+    // Resilient suffix fallback: uploaded games often reference engine files
+    // with absolute paths (/shared/rules/grid.js) while the files actually
+    // landed deeper in the project or under different casing (zip root
+    // folders, 'Shared' vs 'shared'). Match the request by path suffix
+    // instead of a hard 404; ambiguous matches still 404 safely.
+    var want = cleanUrl.toLowerCase();
+    var now = Date.now();
+    if (!suffixListAt || now - suffixListAt > 3000) {
+      suffixListCache = [];
+      try {
+        suffixListCache = fs.readdirSync(baseDir, { recursive: true }).map(function (p) { return String(p).replace(/\\\\/g, '/'); });
+      } catch (e) {}
+      suffixListAt = now;
+    }
+    var suffixMatches = [];
+    for (var i = 0; i < suffixListCache.length && suffixMatches.length < 4; i++) {
+      var rel = suffixListCache[i];
+      if (rel && rel.toLowerCase().endsWith(want)) {
+        try { if (fs.statSync(path.join(baseDir, rel)).isFile()) suffixMatches.push(rel); } catch (e) {}
+      }
+    }
+    if (suffixMatches.length === 1) file = path.join(baseDir, suffixMatches[0]);
   }
 
   if (file) {
