@@ -1170,8 +1170,22 @@ export const ChatImpl = memo(
       const storedApiKeys = Cookies.get('apiKeys');
 
       if (storedApiKeys) {
-        setApiKeys(JSON.parse(storedApiKeys));
+        try {
+          setApiKeys(JSON.parse(storedApiKeys));
+        } catch {
+          /* ignore bad cookie */
+        }
       }
+
+      const onKeysUpdated = (event: Event) => {
+        const detail = (event as CustomEvent<Record<string, string>>).detail;
+        if (detail && typeof detail === 'object') {
+          setApiKeys(detail);
+        }
+      };
+
+      window.addEventListener('thefortz-api-keys-updated', onKeysUpdated);
+      return () => window.removeEventListener('thefortz-api-keys-updated', onKeysUpdated);
     }, []);
 
     const handleModelChange = (newModel: string) => {

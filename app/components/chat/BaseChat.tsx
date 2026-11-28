@@ -8,7 +8,6 @@ import { classNames } from '~/utils/classNames';
 import { MODEL_LIST, PROVIDER_LIST, initializeModelList, type StudioAgentMode } from '~/utils/constants';
 import { Messages } from './Messages.client';
 import { SendButton } from './SendButton.client';
-import { APIKeyManager } from './APIKeyManager';
 import Cookies from 'js-cookie';
 import * as Tooltip from '@radix-ui/react-tooltip';
 
@@ -16,7 +15,6 @@ import styles from './BaseChat.module.scss';
 import { ExportChatButton } from '~/components/chat/chatExportAndImport/ExportChatButton';
 import { toast } from 'react-toastify';
 import { SettingsWindow } from '~/components/settings/SettingsWindow';
-import { StudioLandingSection } from './StudioLandingSection';
 import { CommunityGalleryModal } from '~/components/gallery/CommunityGalleryModal';
 import { workbenchStore } from '~/lib/stores/workbench';
 import useViewport from '~/lib/hooks';
@@ -33,6 +31,7 @@ import type { IProviderSetting, ProviderInfo } from '~/types/model';
 import { validationState } from '~/lib/runtime/build-validator';
 import { harnessState, harnessIsBusy } from '~/lib/stores/harness';
 import { GameImportModal } from './GameImportModal';
+import { StudioStartHub, StudioStartHubStyles, persistApiKeys, type StudioStartMode } from './StudioStartHub';
 
 const Workbench = lazy(() =>
   import('~/components/workbench/Workbench.client').then((module) => ({ default: module.Workbench })),
@@ -131,6 +130,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [galleryOpen, setGalleryOpen] = useState(false);
     const [gameImportOpen, setGameImportOpen] = useState(false);
+    const [startMode, setStartMode] = useState<StudioStartMode>('hub');
     const [showWorkbench, setShowWorkbench] = useState(false);
     const [auth, setAuth] = useState<{ user: any }>({ user: null });
     const isSmallViewport = useViewport(768);
@@ -230,6 +230,14 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         Cookies.remove('apiKeys');
       }
 
+      const onKeysUpdated = (event: Event) => {
+        const detail = (event as CustomEvent<Record<string, string>>).detail;
+        if (detail && typeof detail === 'object') {
+          setApiKeys(detail);
+        }
+      };
+      window.addEventListener('thefortz-api-keys-updated', onKeysUpdated);
+
       let providerSettings: Record<string, IProviderSetting> | undefined = undefined;
 
       try {
@@ -282,6 +290,10 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
 
         setRecognition(recognitionInstance);
       }
+
+      return () => {
+        window.removeEventListener('thefortz-api-keys-updated', onKeysUpdated);
+      };
     }, []);
 
     const startListening = () => {
@@ -390,6 +402,8 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         return;
       }
 
+      setStartMode('build');
+
       if (handleInputChange) {
         const syntheticEvent = {
           target: { value: templatePrompt },
@@ -408,15 +422,10 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       }
     };
 
-    const handleLaunchTemplate = (event: React.UIEvent, templatePrompt: string) => {
-      if (handleInputChange) {
-        const syntheticEvent = {
-          target: { value: templatePrompt },
-        } as React.ChangeEvent<HTMLTextAreaElement>;
-        handleInputChange(syntheticEvent);
-      }
-
-      handleSendMessage?.(event, templatePrompt);
+    const handleApiKeyChange = (providerName: string, key: string) => {
+      const next = { ...apiKeys, [providerName]: key };
+      setApiKeys(next);
+      persistApiKeys(next);
     };
 
     const handleFileUpload = () => {
@@ -554,16 +563,119 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                     maxWidth: '52rem',
                   }}
                 >
-                  <StudioLandingSection
-                    onSelectTemplate={handleSelectTemplate}
-                    onLaunchTemplate={handleLaunchTemplate}
+                  <StudioStartHubStyles />
+                  <StudioStartHub
+                    mode={startMode}
+                    onModeChange={setStartMode}
+                    onUpload={() => setGameImportOpen(true)}
+                    provider={provider}
+                    apiKeys={apiKeys}
+                    onApiKeyChange={handleApiKeyChange}
                     onOpenSettings={() => setIsSettingsOpen(true)}
-                    fortzBalance={fortzBalance}
-                    isWorkbenchActive={false}
+                    buildComposer={
+                      startMode === 'build' ? (
+                        <div className="mt-1">
+                          <FilePreview
+                            files={uploadedFiles}
+                            imageDataList={imageDataList}
+                            onRemove={(index) => {
+                              setUploadedFiles?.(uploadedFiles.filter((_, i) => i !== index));
+                              setImageDataList?.(imageDataList.filter((_, i) => i !== index));
+                            }}
+                          />
+                          <AiWorkingGif visible={showWorkingGif} className="mb-2" />
+                          <div className={classNames(styles.Composer, 'group/inputbox relative')}>
+                            <textarea
+                              ref={textareaRef}
+                              className={classNames(
+                                'w-full pl-4 pt-3.5 pb-2 pr-16 focus:outline-none resize-none text-purple-50 placeholder-purple-200/45 bg-transparent text-sm sm:text-[14px]',
+                                'transition-all duration-200',
+                              )}
+                              onKeyDown={(event) => {
+                                if (event.nativeEvent.isComposing) return;
+                                if (event.key === 'Enter') {
+                                  if (event.shiftKey) return;
+                                  event.preventDefault();
+                                  if (isStreaming || isVerifying || isAgentBusy) return;
+                                  handleSendMessage?.(event);
+                                }
+                              }}
+                              value={input}
+                              onChange={(event) => handleInputChange?.(event)}
+                              onPaste={handlePaste}
+                              style={{
+                                minHeight: TEXTAREA_MIN_HEIGHT,
+                                maxHeight: TEXTAREA_MAX_HEIGHT,
+                              }}
+                              placeholder="Describe the game you want to build…"
+                              aria-label="Message the game agent"
+                              translate="no"
+                            />
+                            <ClientOnly>
+                              {() => (
+                                <SendButton
+                                  show={input.length > 0 || canStopAgent || uploadedFiles.length > 0}
+                                  isStreaming={canStopAgent}
+                                  disabled={
+                                    (isVerifying && !canStopAgent) ||
+                                    ((!providerList || providerList.length === 0) && !canStopAgent)
+                                  }
+                                  onClick={(event) => {
+                                    if (canStopAgent) {
+                                      handleStop?.();
+                                      return;
+                                    }
+                                    if (input.length > 0 || uploadedFiles.length > 0) {
+                                      handleSendMessage?.(event);
+                                    }
+                                  }}
+                                />
+                              )}
+                            </ClientOnly>
+                            <div className={styles.ComposerToolbar}>
+                              <div className="flex gap-1 items-center flex-wrap min-w-0">
+                                <IconButton
+                                  title="Upload file"
+                                  className="transition-all text-sky-100/85 hover:text-white hover:bg-white/10"
+                                  onClick={() => handleFileUpload()}
+                                >
+                                  <div className="i-ph:paperclip text-xl"></div>
+                                </IconButton>
+                                <IconButton
+                                  title="Configure AI & Providers"
+                                  className="transition-all text-sky-100/85 hover:text-white hover:bg-white/10"
+                                  onClick={() => setIsSettingsOpen(true)}
+                                >
+                                  <div className="i-ph:gear-six text-xl text-sky-100/85 group-hover:text-white" />
+                                </IconButton>
+                                <div
+                                  className={styles.ModelBadge}
+                                  title={`Active model: ${model || 'none — connect your own AI in Settings'}`}
+                                >
+                                  <span className="i-ph:cpu" aria-hidden="true" />
+                                  <span>{model || 'Connect your AI'}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 text-xs text-sky-100/85 select-none">
+                                <span
+                                  style={{ borderRadius: 0 }}
+                                  className="px-2 py-0.5 font-mono font-bold bg-amber-300/10 border border-amber-200/30 text-amber-200 flex items-center gap-1.5"
+                                  title="10 FortzCoins per prompt"
+                                >
+                                  <img src="/fortz-coin.png" alt="FortzCoin" className="w-4 h-4 object-contain" />
+                                  <span>10</span>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null
+                    }
                   />
                 </div>
               )}
 
+              {(chatStarted || isWorkbenchActive) && (
               <div
                 className={classNames(
                   'sticky bottom-0 relative w-full mx-auto z-prompt mb-0 px-2 sm:px-0 transition-all duration-300 flex-shrink-0',
@@ -780,6 +892,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                   </div>
                 </div>
               </div>
+              )}
             </div>
           </div>
           <ClientOnly>
