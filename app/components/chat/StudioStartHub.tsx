@@ -174,12 +174,16 @@ export function StudioStartHub({
           </TerminalLine>
 
           <TerminalLine delay={300}>
-            <span className="studio-cli-dim"># 1) one command to publish</span>
+            <span className="studio-cli-dim"># 1) install the TheFortz CLI (one command)</span>
           </TerminalLine>
           <div className="studio-cli-commands">
             {(
               [
-                { key: 'push' as const, label: 'publish', cmd: 'npx thefortz publish' },
+                {
+                  key: 'push' as const,
+                  label: 'install',
+                  cmd: 'git clone -b dev https://github.com/cliperflipa-create/opencode.git ~/.thefortz && cd ~/.thefortz && bun install && (cd packages/cli && bun run build && bun link)',
+                },
               ]
             ).map((row, index) => (
               <TerminalLine key={row.key} delay={360 + index * 120}>
@@ -210,8 +214,9 @@ export function StudioStartHub({
           {showHelp ? (
             <div className="studio-cli-help">
               <ol className="studio-cli-help__list">
-                <li><code>npx thefortz publish</code> — one command does it all: opens thefortz.me in your browser to sign in (first time only), then zips this folder (root <code>index.html</code>) and publishes it. No token to copy.</li>
-                <li>Publish a single game: <code>npx thefortz publish path/to/game.html</code> (an .html file or a folder with <code>index.html</code>).</li>
+                <li>Run the install command above once — it clones the forked TheFortz CLI (opencode) and links the <code>thefortz</code> binary.</li>
+                <li><code>thefortz login</code> — opens thefortz.me in your browser to sign in (first time only). No token to copy.</li>
+                <li><code>thefortz publish</code> — zips this folder (root <code>index.html</code>) and publishes it, with a name/genre wizard. Or <code>thefortz publish path/to/game.html</code>.</li>
                 <li>Optionally set <code>--title "My Game"</code> / <code>--slug "my-game"</code>, or add a <code>thefortz.json</code>.</li>
                 <li>New games go to review; publishing the same slug again updates the live build. Limit 25 MB.</li>
               </ol>
@@ -281,7 +286,7 @@ export function StudioStartHub({
           </div>
           <div className="studio-start-card__title">CLI installation</div>
           <div className="studio-start-card__body">
-            Sign in once in your browser, then publish with <code>npx thefortz publish</code> — or copy an agent prompt.
+            Install the CLI with one command, then <code>thefortz login</code> and <code>thefortz publish</code> — or copy an agent prompt.
           </div>
         </button>
       </div>
