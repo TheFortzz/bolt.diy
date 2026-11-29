@@ -182,7 +182,7 @@ export function StudioStartHub({
                 {
                   key: 'push' as const,
                   label: 'install',
-                  cmd: 'git clone -b dev https://github.com/cliperflipa-create/opencode.git ~/.thefortz && cd ~/.thefortz && bun install && (cd packages/cli && bun run build && bun link)',
+                  cmd: 'npm i -g thefortz',
                 },
               ]
             ).map((row, index) => (
@@ -214,7 +214,7 @@ export function StudioStartHub({
           {showHelp ? (
             <div className="studio-cli-help">
               <ol className="studio-cli-help__list">
-                <li>Run the install command above once — it clones the forked TheFortz CLI (opencode) and links the <code>thefortz</code> binary.</li>
+                <li>Run the install command above once — it installs the <code>thefortz</code> CLI globally (the forked TheFortz build of opencode).</li>
                 <li><code>thefortz login</code> — opens thefortz.me in your browser to sign in (first time only). No token to copy.</li>
                 <li><code>thefortz publish</code> — zips this folder (root <code>index.html</code>) and publishes it, with a name/genre wizard. Or <code>thefortz publish path/to/game.html</code>.</li>
                 <li>Optionally set <code>--title "My Game"</code> / <code>--slug "my-game"</code>, or add a <code>thefortz.json</code>.</li>
