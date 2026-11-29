@@ -200,6 +200,16 @@ export function PublishButton() {
     };
   }, []);
 
+  // Open the publish form automatically when arriving via the CLI Publish button.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('publish') === '1') {
+        setIsOpen(true);
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     if (!isOpen) {
       return undefined;
