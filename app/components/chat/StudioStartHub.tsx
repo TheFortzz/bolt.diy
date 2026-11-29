@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Cookies from 'js-cookie';
 import { toast } from 'react-toastify';
-import { useStore } from '@nanostores/react';
 import { authStore, isAuthModalOpen } from '~/lib/auth/appwrite';
 import type { ProviderInfo } from '~/types/model';
 
@@ -52,9 +51,9 @@ export function StudioStartHub({
   onOpenSettings,
   buildComposer,
 }: Props) {
-  const auth = useStore(authStore);
   const [cliError, setCliError] = useState('');
-  const [copied, setCopied] = useState<'login' | 'push' | 'agent' | ''>('');
+  const [copied, setCopied] = useState<'login' | 'push' | ''>('');
+  const [showHelp, setShowHelp] = useState(false);
   const [draftKey, setDraftKey] = useState('');
 
   const providerName = provider?.name || '';
@@ -78,34 +77,6 @@ export function StudioStartHub({
       setCliError('Clipboard blocked — select and copy manually.');
     }
   };
-
-  const agentPrompt = useMemo(
-    () =>
-      [
-        'You are working inside a browser-game project that must be deployed to TheFortz (https://thefortz.me).',
-        '',
-        'Goal: deploy the current folder as a playable HTML5 game on TheFortz from the terminal.',
-        '',
-        'Do this, in order:',
-        '1. Make sure the project root contains a playable index.html (required). If it is missing, stop and tell me.',
-        '2. If not already authenticated, run: npx thefortz login',
-        '   - This opens https://thefortz.me/cli-auth in my browser. I sign in and click',
-        '     "Authorize Terminal CLI"; the token is sent back to the terminal automatically.',
-        '   - If the browser does not open (SSH/headless), open the printed URL manually.',
-        '3. Deploy with: npx thefortz push',
-        '   - The CLI auto-detects the game title/slug from the folder name if there is no',
-        '     thefortz.json. To set them explicitly: npx thefortz push --title "My Game" --slug "my-game".',
-        '   - New games go to review; pushing again to the same slug updates the live build.',
-        '',
-        'Rules:',
-        '- Never paste Appwrite API keys or any secret into the project or the chat.',
-        '- Keep the tfz_ token private (it lives in ~/.thefortzrc.json).',
-        '- Zip limit is 25 MB; trim large assets if the push is rejected.',
-        '',
-        'When the push succeeds, report the returned preview URL (https://thefortz.me/@you/slug).',
-      ].join('\n'),
-    [],
-  );
 
   const saveApiKey = () => {
     if (!providerName) {
@@ -228,26 +199,25 @@ export function StudioStartHub({
           {cliError ? <div className="studio-cli-error">{cliError}</div> : null}
 
           <TerminalLine delay={640}>
-            <span className="studio-cli-dim"># 2) copy prompt for AI coding agents</span>
-          </TerminalLine>
-          <div className="studio-cli-agent">
-            <div className="studio-cli-agent__head">
-              <span className="studio-cli-agent__title">Cursor · Claude Code · Codex</span>
-              {auth.user ? (
-                <span className="studio-cli-user">@{auth.user.name || 'creator'}</span>
-              ) : (
-                <span className="studio-cli-user muted">Sign in on thefortz.me</span>
-              )}
-            </div>
-            <pre className="studio-cli-agent__prompt">{agentPrompt}</pre>
             <button
               type="button"
               className="studio-cli-generate"
-              onClick={() => void copyText(agentPrompt, 'agent')}
+              onClick={() => setShowHelp((value) => !value)}
             >
-              {copied === 'agent' ? 'Copied ✓' : 'Copy Agent Prompt'}
+              {showHelp ? 'Hide instructions' : 'How to use the CLI'}
             </button>
-          </div>
+          </TerminalLine>
+
+          {showHelp ? (
+            <div className="studio-cli-help">
+              <ol className="studio-cli-help__list">
+                <li><code>npx thefortz login</code> — opens thefortz.me in your browser; sign in and authorize. No token to copy.</li>
+                <li><code>npx thefortz push</code> — zips this folder (root <code>index.html</code>) and deploys it. Auto-logs-in if needed.</li>
+                <li>Optionally set <code>--title "My Game"</code> / <code>--slug "my-game"</code>, or add a <code>thefortz.json</code>.</li>
+                <li>New games go to review; pushing the same slug again updates the live build. Limit 25 MB.</li>
+              </ol>
+            </div>
+          ) : null}
 
           <TerminalLine delay={820}>
             <span className="studio-cli-dim">
@@ -503,6 +473,19 @@ export function StudioStartHubStyles() {
   color: #ddd6fe; font-size: 0.7rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
 }
 .studio-cli-agent .studio-cli-generate { align-self: flex-start; }
+.studio-cli-help {
+  margin: 8px 0 12px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(0,0,0,0.4); border: 1px solid rgba(139,92,246,0.4);
+}
+.studio-cli-help__list {
+  margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem; line-height: 1.5; color: #ddd6fe;
+}
+.studio-cli-help__list code {
+  color: #f5f3ff; background: rgba(124,58,237,0.3);
+  border: 1px solid rgba(167,139,250,0.35); border-radius: 6px; padding: 0 5px;
+}
 .studio-cli-cmd {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(139,92,246,0.35);
