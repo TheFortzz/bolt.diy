@@ -31,45 +31,6 @@ function requireAuth(): boolean {
   return false;
 }
 
-function parentOrigin(): string | null {
-  try {
-    const origin = new URL(document.referrer).origin;
-    return origin && origin !== 'null' ? origin : null;
-  } catch {
-    return null;
-  }
-}
-
-async function mintCliTokenFromParent(): Promise<{ token: string; username?: string }> {
-  const origin = parentOrigin();
-  if (!origin || window.parent === window) {
-    throw new Error('Open Studio from thefortz.me to generate a CLI token.');
-  }
-
-  return new Promise((resolve, reject) => {
-    const requestId = crypto.randomUUID();
-    const timeout = window.setTimeout(() => {
-      window.removeEventListener('message', onMessage);
-      reject(new Error('Timed out waiting for thefortz.me to mint a CLI token.'));
-    }, 25_000);
-
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== window.parent || event.origin !== origin) return;
-      if (event.data?.type !== 'thefortz-cli-token-result' || event.data?.requestId !== requestId) return;
-      window.clearTimeout(timeout);
-      window.removeEventListener('message', onMessage);
-      if (event.data.success && typeof event.data.token === 'string') {
-        resolve({ token: event.data.token, username: event.data.username });
-      } else {
-        reject(new Error(String(event.data?.error || 'Could not mint CLI token.')));
-      }
-    };
-
-    window.addEventListener('message', onMessage);
-    window.parent.postMessage({ type: 'thefortz-cli-token-request', requestId }, origin);
-  });
-}
-
 function TerminalLine({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
   return (
     <div
@@ -92,11 +53,8 @@ export function StudioStartHub({
   buildComposer,
 }: Props) {
   const auth = useStore(authStore);
-  const [cliToken, setCliToken] = useState('');
-  const [cliUser, setCliUser] = useState('');
-  const [cliBusy, setCliBusy] = useState(false);
   const [cliError, setCliError] = useState('');
-  const [copied, setCopied] = useState<'token' | 'login' | 'init' | 'push' | ''>('');
+  const [copied, setCopied] = useState<'login' | 'push' | 'agent' | ''>('');
   const [draftKey, setDraftKey] = useState('');
 
   const providerName = provider?.name || '';
@@ -106,11 +64,6 @@ export function StudioStartHub({
   useEffect(() => {
     setDraftKey(providerName ? apiKeys[providerName] || '' : '');
   }, [providerName, apiKeys]);
-
-  const loginCmd = useMemo(
-    () => (cliToken ? `npx thefortz login ${cliToken}` : 'npx thefortz login <YOUR_TOKEN>'),
-    [cliToken],
-  );
 
   const flash = (which: typeof copied) => {
     setCopied(which);
@@ -126,22 +79,33 @@ export function StudioStartHub({
     }
   };
 
-  const generateToken = async () => {
-    setCliError('');
-    if (!requireAuth()) return;
-    setCliBusy(true);
-    try {
-      const result = await mintCliTokenFromParent();
-      setCliToken(result.token);
-      setCliUser(typeof result.username === 'string' ? result.username : '');
-      toast.success('CLI token ready — copy it now.');
-    } catch (error) {
-      setCliToken('');
-      setCliError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setCliBusy(false);
-    }
-  };
+  const agentPrompt = useMemo(
+    () =>
+      [
+        'You are working inside a browser-game project that must be deployed to TheFortz (https://thefortz.me).',
+        '',
+        'Goal: deploy the current folder as a playable HTML5 game on TheFortz from the terminal.',
+        '',
+        'Do this, in order:',
+        '1. Make sure the project root contains a playable index.html (required). If it is missing, stop and tell me.',
+        '2. If not already authenticated, run: npx thefortz login',
+        '   - This opens https://thefortz.me/cli-auth in my browser. I sign in and click',
+        '     "Authorize Terminal CLI"; the token is sent back to the terminal automatically.',
+        '   - If the browser does not open (SSH/headless), open the printed URL manually.',
+        '3. Deploy with: npx thefortz push',
+        '   - The CLI auto-detects the game title/slug from the folder name if there is no',
+        '     thefortz.json. To set them explicitly: npx thefortz push --title "My Game" --slug "my-game".',
+        '   - New games go to review; pushing again to the same slug updates the live build.',
+        '',
+        'Rules:',
+        '- Never paste Appwrite API keys or any secret into the project or the chat.',
+        '- Keep the tfz_ token private (it lives in ~/.thefortzrc.json).',
+        '- Zip limit is 25 MB; trim large assets if the push is rejected.',
+        '',
+        'When the push succeeds, report the returned preview URL (https://thefortz.me/@you/slug).',
+      ].join('\n'),
+    [],
+  );
 
   const saveApiKey = () => {
     if (!providerName) {
@@ -235,48 +199,20 @@ export function StudioStartHub({
             <span className="studio-cli-dim">:~$</span> deploy --from-terminal
           </TerminalLine>
           <TerminalLine delay={180}>
-            <span className="studio-cli-ok">✔</span> Appwrite keys stay on thefortz.me — CLI never sees them.
-          </TerminalLine>
-          <TerminalLine delay={320}>
-            <span className="studio-cli-dim"># 1) mint a one-time token</span>
+            <span className="studio-cli-ok">✔</span> One browser sign-in — no tokens to copy. Keys stay on thefortz.me.
           </TerminalLine>
 
-          <div className="studio-cli-actions">
-            <button
-              type="button"
-              className="studio-cli-generate"
-              disabled={cliBusy}
-              onClick={() => void generateToken()}
-            >
-              {cliBusy ? 'Minting…' : 'Generate CLI token'}
-            </button>
-            {auth.user ? (
-              <span className="studio-cli-user">@{cliUser || auth.user.name || 'creator'}</span>
-            ) : (
-              <span className="studio-cli-user muted">Sign in required</span>
-            )}
-          </div>
-
-          {cliError ? <div className="studio-cli-error">{cliError}</div> : null}
-
-          {cliToken ? (
-            <div className="studio-cli-token">
-              <code>{cliToken}</code>
-              <button type="button" onClick={() => void copyText(cliToken, 'token')}>
-                {copied === 'token' ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          ) : null}
-
+          <TerminalLine delay={300}>
+            <span className="studio-cli-dim"># 1) quick terminal commands</span>
+          </TerminalLine>
           <div className="studio-cli-commands">
             {(
               [
-                { key: 'login' as const, label: 'login', cmd: loginCmd },
-                { key: 'init' as const, label: 'init', cmd: 'npx thefortz init' },
+                { key: 'login' as const, label: 'login', cmd: 'npx thefortz login' },
                 { key: 'push' as const, label: 'push', cmd: 'npx thefortz push' },
               ]
             ).map((row, index) => (
-              <TerminalLine key={row.key} delay={420 + index * 120}>
+              <TerminalLine key={row.key} delay={360 + index * 120}>
                 <div className="studio-cli-cmd">
                   <div>
                     <span className="studio-cli-prompt">$</span> <code>{row.cmd}</code>
@@ -287,6 +223,30 @@ export function StudioStartHub({
                 </div>
               </TerminalLine>
             ))}
+          </div>
+
+          {cliError ? <div className="studio-cli-error">{cliError}</div> : null}
+
+          <TerminalLine delay={640}>
+            <span className="studio-cli-dim"># 2) copy prompt for AI coding agents</span>
+          </TerminalLine>
+          <div className="studio-cli-agent">
+            <div className="studio-cli-agent__head">
+              <span className="studio-cli-agent__title">Cursor · Claude Code · Codex</span>
+              {auth.user ? (
+                <span className="studio-cli-user">@{auth.user.name || 'creator'}</span>
+              ) : (
+                <span className="studio-cli-user muted">Sign in on thefortz.me</span>
+              )}
+            </div>
+            <pre className="studio-cli-agent__prompt">{agentPrompt}</pre>
+            <button
+              type="button"
+              className="studio-cli-generate"
+              onClick={() => void copyText(agentPrompt, 'agent')}
+            >
+              {copied === 'agent' ? 'Copied ✓' : 'Copy Agent Prompt'}
+            </button>
           </div>
 
           <TerminalLine delay={820}>
@@ -352,7 +312,7 @@ export function StudioStartHub({
           </div>
           <div className="studio-start-card__title">CLI installation</div>
           <div className="studio-start-card__body">
-            Mint a <code>tfz_</code> token and push from your machine with <code>npx thefortz</code>.
+            Sign in once in your browser, then deploy with <code>npx thefortz push</code> — or copy an agent prompt.
           </div>
         </button>
       </div>
@@ -527,6 +487,22 @@ export function StudioStartHubStyles() {
   background: rgba(124,58,237,0.35); color: #f5f3ff; padding: 0 12px; cursor: pointer; font-size: 0.72rem;
 }
 .studio-cli-commands { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.studio-cli-agent {
+  margin: 8px 0 12px; padding: 12px; border-radius: 12px;
+  background: rgba(0,0,0,0.4); border: 1px solid rgba(139,92,246,0.4);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.studio-cli-agent__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.studio-cli-agent__title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem; letter-spacing: 0.06em; color: #c4b5fd; font-weight: 700;
+}
+.studio-cli-agent__prompt {
+  margin: 0; max-height: 160px; overflow: auto; padding: 10px 12px; border-radius: 10px;
+  background: rgba(0,0,0,0.5); border: 1px solid rgba(167,139,250,0.35);
+  color: #ddd6fe; font-size: 0.7rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+}
+.studio-cli-agent .studio-cli-generate { align-self: flex-start; }
 .studio-cli-cmd {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(139,92,246,0.35);
