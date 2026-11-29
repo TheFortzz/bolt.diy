@@ -174,13 +174,12 @@ export function StudioStartHub({
           </TerminalLine>
 
           <TerminalLine delay={300}>
-            <span className="studio-cli-dim"># 1) quick terminal commands</span>
+            <span className="studio-cli-dim"># 1) one command to publish</span>
           </TerminalLine>
           <div className="studio-cli-commands">
             {(
               [
-                { key: 'login' as const, label: 'login', cmd: 'npx thefortz login' },
-                { key: 'push' as const, label: 'push', cmd: 'npx thefortz push' },
+                { key: 'push' as const, label: 'publish', cmd: 'npx thefortz publish' },
               ]
             ).map((row, index) => (
               <TerminalLine key={row.key} delay={360 + index * 120}>
@@ -211,10 +210,10 @@ export function StudioStartHub({
           {showHelp ? (
             <div className="studio-cli-help">
               <ol className="studio-cli-help__list">
-                <li><code>npx thefortz login</code> — opens thefortz.me in your browser; sign in and authorize. No token to copy.</li>
-                <li><code>npx thefortz push</code> — zips this folder (root <code>index.html</code>) and deploys it. Auto-logs-in if needed.</li>
+                <li><code>npx thefortz publish</code> — one command does it all: opens thefortz.me in your browser to sign in (first time only), then zips this folder (root <code>index.html</code>) and publishes it. No token to copy.</li>
+                <li>Publish a single game: <code>npx thefortz publish path/to/game.html</code> (an .html file or a folder with <code>index.html</code>).</li>
                 <li>Optionally set <code>--title "My Game"</code> / <code>--slug "my-game"</code>, or add a <code>thefortz.json</code>.</li>
-                <li>New games go to review; pushing the same slug again updates the live build. Limit 25 MB.</li>
+                <li>New games go to review; publishing the same slug again updates the live build. Limit 25 MB.</li>
               </ol>
             </div>
           ) : null}
@@ -282,7 +281,7 @@ export function StudioStartHub({
           </div>
           <div className="studio-start-card__title">CLI installation</div>
           <div className="studio-start-card__body">
-            Sign in once in your browser, then deploy with <code>npx thefortz push</code> — or copy an agent prompt.
+            Sign in once in your browser, then publish with <code>npx thefortz publish</code> — or copy an agent prompt.
           </div>
         </button>
       </div>
