@@ -403,14 +403,14 @@ export function StudioLandingSection({ onSelectTemplate, isWorkbenchActive }: St
               return (
                 <article
                   key={game.id}
-                  className="relative w-[clamp(145px,16vw,190px)] min-w-[145px] shrink-0 overflow-hidden rounded-sm border-2 border-white/70 bg-[#0b1433] shadow-lg shadow-black/30"
+                  className="group relative flex w-[clamp(150px,16vw,200px)] min-w-[150px] shrink-0 flex-col overflow-hidden border border-[#38bdf8]/25 bg-[#1c3258] shadow-lg shadow-black/30 transition-all hover:border-[#38bdf8]"
                 >
-                  <div className="relative aspect-video overflow-hidden bg-slate-900">
+                  <div className="relative aspect-video w-full overflow-hidden border-b border-white/10 bg-[#132238]">
                     {game.thumbnailUrl ? (
                       <img
                         src={game.thumbnailUrl}
                         alt={game.title}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         loading="lazy"
                       />
                     ) : (
@@ -421,13 +421,13 @@ export function StudioLandingSection({ onSelectTemplate, isWorkbenchActive }: St
                         🎮
                       </div>
                     )}
-                    <span className="absolute bottom-1 left-1 rounded-sm bg-black/70 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white">
+                    <span className="absolute left-1.5 top-1.5 rounded-sm border border-sky-400/40 bg-[#152642]/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-300">
                       {game.genre || 'GAME'}
                     </span>
                   </div>
-                  <div className="flex min-h-[46px] items-center gap-2 bg-gradient-to-r from-emerald-900 to-emerald-950 px-2.5 py-2">
+                  <div className="flex min-h-[46px] items-center gap-2 border-t border-white/10 bg-[#152642] px-2.5 py-2">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-white" title={game.title}>
+                      <div className="truncate text-xs font-bold text-white group-hover:text-sky-300" title={game.title}>
                         {game.title}
                       </div>
                       <div className={`mt-0.5 truncate text-[9px] font-extrabold tracking-[0.06em] ${statusTone}`}>

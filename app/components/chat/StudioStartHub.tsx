@@ -317,14 +317,15 @@ export function StudioStartHubStyles() {
   margin: 6px auto 0; max-width: 36rem; font-size: 0.82rem; line-height: 1.45; color: rgba(233,213,255,0.72);
 }
 .studio-start-grid {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
 }
 @media (max-width: 820px) {
   .studio-start-grid { grid-template-columns: 1fr; }
 }
 .studio-start-card {
   position: relative; overflow: hidden; text-align: left; cursor: pointer;
-  border-radius: 18px; padding: 18px 16px 16px;
+  border-radius: 22px; padding: 26px 22px 22px; min-height: 168px;
+  display: flex; flex-direction: column;
   border: 1px solid rgba(192,132,252,0.35);
   background: linear-gradient(165deg, rgba(49,22,90,0.92), rgba(24,10,48,0.96));
   box-shadow: 0 14px 34px rgba(8,4,20,0.45);
@@ -332,20 +333,21 @@ export function StudioStartHubStyles() {
   color: #f5f3ff;
 }
 .studio-start-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
   border-color: rgba(216,180,254,0.7);
-  box-shadow: 0 18px 40px rgba(88,28,135,0.45), 0 0 28px rgba(168,85,247,0.25);
+  box-shadow: 0 22px 48px rgba(88,28,135,0.5), 0 0 34px rgba(168,85,247,0.3);
 }
 .studio-start-card__icon {
-  width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
-  margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.14);
+  width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center;
+  margin-bottom: 16px; border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.35);
 }
 .studio-start-card--upload .studio-start-card__icon { background: linear-gradient(145deg,#34d399,#059669); }
 .studio-start-card--build .studio-start-card__icon { background: linear-gradient(145deg,#c084fc,#7c3aed); }
 .studio-start-card--cli .studio-start-card__icon { background: linear-gradient(145deg,#22d3ee,#6366f1); }
-.studio-start-card__title { font-size: 0.98rem; font-weight: 800; letter-spacing: 0.03em; }
-.studio-start-card__body { margin-top: 6px; font-size: 0.78rem; line-height: 1.45; color: rgba(233,213,255,0.78); }
-.studio-start-card__body code { color: #e9d5ff; font-size: 0.74rem; }
+.studio-start-card__title { font-size: 1.12rem; font-weight: 800; letter-spacing: 0.03em; }
+.studio-start-card__body { margin-top: 8px; font-size: 0.86rem; line-height: 1.5; color: rgba(233,213,255,0.82); }
+.studio-start-card__body code { color: #e9d5ff; font-size: 0.8rem; }
 
 .studio-start-panel, .studio-cli-shell {
   width: 100%; border-radius: 18px; overflow: hidden;

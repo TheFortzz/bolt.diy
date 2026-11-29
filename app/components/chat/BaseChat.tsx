@@ -481,7 +481,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
     };
 
     const isWorkbenchActive = showWorkbench && !isSmallViewport;
-    const sidebarWidth = sidebarOpen ? 200 : 54;
+    const sidebarWidth = sidebarOpen ? 232 : 54;
     const chatCompactWidth = 420;
 
     const baseChat = (

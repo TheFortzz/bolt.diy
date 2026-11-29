@@ -28,7 +28,7 @@ const menuVariants = {
     },
   },
   open: {
-    width: 215,
+    width: 248,
     x: 0,
     opacity: 1,
     transition: {
