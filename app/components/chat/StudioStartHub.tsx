@@ -182,7 +182,7 @@ export function StudioStartHub({
                 {
                   key: 'push' as const,
                   label: 'install',
-                  cmd: 'npm i -g thefortz',
+                  cmd: 'npm i -g thefortz && echo "Installed — run: thefortz"',
                 },
               ]
             ).map((row, index) => (
