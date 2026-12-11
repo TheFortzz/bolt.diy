@@ -30,6 +30,18 @@ function requireAuth(): boolean {
   return false;
 }
 
+/** Base URL the user saved for this provider, used to verify custom endpoints. */
+function readProviderBaseUrl(providerName: string): string {
+  try {
+    const raw = Cookies.get('providers');
+    const parsed = raw ? JSON.parse(raw) : null;
+    const baseUrl = parsed?.[providerName]?.baseUrl;
+    return typeof baseUrl === 'string' ? baseUrl : '';
+  } catch {
+    return '';
+  }
+}
+
 function TerminalLine({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
   return (
     <div
@@ -55,6 +67,9 @@ export function StudioStartHub({
   const [copied, setCopied] = useState<'login' | 'push' | ''>('');
   const [showHelp, setShowHelp] = useState(false);
   const [draftKey, setDraftKey] = useState('');
+  const [revealKey, setRevealKey] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [keyError, setKeyError] = useState('');
 
   const providerName = provider?.name || '';
   const needsOwnKey = Boolean(provider && !['Ollama', 'LMStudio'].includes(provider.name));
@@ -62,6 +77,7 @@ export function StudioStartHub({
 
   useEffect(() => {
     setDraftKey(providerName ? apiKeys[providerName] || '' : '');
+    setKeyError('');
   }, [providerName, apiKeys]);
 
   const flash = (which: typeof copied) => {
@@ -78,74 +94,203 @@ export function StudioStartHub({
     }
   };
 
-  const saveApiKey = () => {
+  const pasteKey = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setDraftKey(text.trim());
+        setKeyError('');
+      }
+    } catch {
+      toast.info('Clipboard blocked — paste with Ctrl/Cmd + V.');
+    }
+  };
+
+  const saveApiKey = async () => {
     if (!providerName) {
       toast.info('Pick a provider in Settings first.');
       onOpenSettings();
       return;
     }
+
     const cleaned = draftKey.trim();
+
     if (!cleaned) {
       toast.error('Paste your API key first.');
       return;
     }
-    onApiKeyChange(providerName, cleaned);
-    toast.success(`${providerName} API key saved for this browser.`);
+
+    setVerifying(true);
+    setKeyError('');
+
+    try {
+      const response = await fetch('/api/verify-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: providerName,
+          key: cleaned,
+          baseUrl: readProviderBaseUrl(providerName),
+        }),
+      });
+
+      const result = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+
+      if (!response.ok || !result.ok) {
+        const message = result.error || `${providerName} could not confirm this key.`;
+        setKeyError(message);
+        toast.error(message);
+        return;
+      }
+
+      onApiKeyChange(providerName, cleaned);
+      setRevealKey(false);
+      toast.success(`${providerName} key verified — the prompt is unlocked.`);
+    } catch {
+      const message = 'Could not reach the key check. Check your connection and try again.';
+      setKeyError(message);
+      toast.error(message);
+    } finally {
+      setVerifying(false);
+    }
   };
 
   if (mode === 'build') {
-    return (
-      <div className="studio-start-panel">
-        <div className="studio-start-panel__bar">
-          <button type="button" className="studio-start-back" onClick={() => onModeChange('hub')}>
-            ← Back
-          </button>
-          <div>
-            <div className="studio-start-panel__title">Build here</div>
-            <div className="studio-start-panel__sub">Connect your AI key, then describe the game.</div>
+    /* Key verified: the card is gone and only the prompt stays, centred. */
+    if (hasKey) {
+      return (
+        <div className="studio-build-ready">
+          <div className="studio-build-ready__row">
+            <span className="studio-build-ready__dot" aria-hidden="true" />
+            <span className="studio-build-ready__name">{providerName || 'Your AI'} connected</span>
+            <button
+              type="button"
+              className="studio-build-ready__swap"
+              onClick={() => onApiKeyChange(providerName, '')}
+            >
+              Use a different key
+            </button>
           </div>
+          {buildComposer}
         </div>
+      );
+    }
 
-        <div className="studio-build-api">
-          <div className="studio-build-api__label">
-            {providerName ? `${providerName} API key` : 'AI provider'}
-            {hasKey ? <span className="studio-pill ok">Ready</span> : <span className="studio-pill warn">Required</span>}
+    return (
+      <div className="studio-build-wrap">
+        <div className="studio-key-card">
+          <div className="studio-key-card__glow" aria-hidden="true" />
+
+          <div className="studio-key-card__head">
+            <div className="studio-key-card__badge" aria-hidden="true">
+              <span className="i-ph:key-bold text-xl" />
+            </div>
+            <div className="studio-key-card__copy">
+              <div className="studio-key-card__title">Connect your AI</div>
+              <div className="studio-key-card__sub">
+                {providerName
+                  ? `Paste your ${providerName} key. The Studio checks it with ${providerName} before the prompt unlocks.`
+                  : 'Choose a provider, then paste its key to unlock the build prompt.'}
+              </div>
+            </div>
+            {provider?.getApiKeyLink ? (
+              <a
+                className="studio-key-card__link"
+                href={provider.getApiKeyLink}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Get key
+                <span className="i-ph:arrow-up-right" aria-hidden="true" />
+              </a>
+            ) : null}
           </div>
+
           {!providerName ? (
-            <button type="button" className="studio-primary-btn" onClick={onOpenSettings}>
+            <button type="button" className="studio-key-card__submit" onClick={onOpenSettings}>
               Choose provider in Settings
             </button>
           ) : (
-            <div className="studio-build-api__row">
-              <input
-                type="password"
-                value={draftKey}
-                onChange={(event) => setDraftKey(event.target.value)}
-                placeholder={hasKey ? '••••••••  (paste to replace)' : `Paste ${providerName} API key`}
-                className="studio-build-api__input"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <button type="button" className="studio-primary-btn" onClick={saveApiKey}>
-                Save key
-              </button>
-              <button type="button" className="studio-ghost-btn" onClick={onOpenSettings}>
-                Providers
-              </button>
-            </div>
+            <>
+              <div className={`studio-key-field${keyError ? ' is-error' : ''}`}>
+                <span className="i-ph:lock-key text-lg studio-key-field__lead" aria-hidden="true" />
+                <input
+                  type={revealKey ? 'text' : 'password'}
+                  value={draftKey}
+                  onChange={(event) => {
+                    setDraftKey(event.target.value);
+                    if (keyError) setKeyError('');
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !verifying) void saveApiKey();
+                  }}
+                  placeholder={`sk-…  ${providerName} API key`}
+                  className="studio-key-field__input"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={`${providerName} API key`}
+                  disabled={verifying}
+                />
+                <button
+                  type="button"
+                  className="studio-key-field__action"
+                  onClick={() => setRevealKey((value) => !value)}
+                  title={revealKey ? 'Hide key' : 'Show key'}
+                >
+                  <span className={revealKey ? 'i-ph:eye-slash' : 'i-ph:eye'} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="studio-key-field__action studio-key-field__action--text"
+                  onClick={() => void pasteKey()}
+                  title="Paste from clipboard"
+                >
+                  paste
+                </button>
+              </div>
+
+              {keyError ? (
+                <div className="studio-key-card__error" role="alert">
+                  <span className="i-ph:warning-circle text-base" aria-hidden="true" />
+                  <span>{keyError}</span>
+                </div>
+              ) : null}
+
+              <div className="studio-key-card__actions">
+                <button
+                  type="button"
+                  className="studio-key-card__submit"
+                  onClick={() => void saveApiKey()}
+                  disabled={verifying || !draftKey.trim()}
+                >
+                  {verifying ? (
+                    <>
+                      <span className="i-svg-spinners:90-ring-with-bg animate-spin" aria-hidden="true" />
+                      Checking key…
+                    </>
+                  ) : (
+                    <>
+                      Save &amp; verify
+                      <span className="i-ph:arrow-right" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+                <button type="button" className="studio-key-card__ghost" onClick={onOpenSettings}>
+                  Providers
+                </button>
+              </div>
+            </>
           )}
-          {provider?.getApiKeyLink ? (
-            <a className="studio-build-api__link" href={provider.getApiKeyLink} target="_blank" rel="noreferrer">
-              Get {providerName} API key →
-            </a>
-          ) : null}
+
+          <div className="studio-key-card__foot">
+            <span className="i-ph:shield-check" aria-hidden="true" />
+            Verified once, then stored only in this browser.
+          </div>
         </div>
 
-        {hasKey ? buildComposer : (
-          <div className="studio-build-locked">
-            Paste and save your API key above — then the build prompt unlocks.
-          </div>
-        )}
+        <button type="button" className="studio-build-wrap__back" onClick={() => onModeChange('hub')}>
+          ← All options
+        </button>
       </div>
     );
   }
@@ -236,58 +381,59 @@ export function StudioStartHub({
 
   return (
     <div className="studio-start-hub">
-      <div className="studio-start-hub__intro">
-        <h2>How do you want to ship?</h2>
-        <p>Pick a path — no empty prompt box. Upload a finished game, build with AI here, or deploy from your own terminal.</p>
-      </div>
-
       <div className="studio-start-grid">
         <button
           type="button"
           className="studio-start-card studio-start-card--upload"
+          aria-label="Upload game"
+          title="Upload game"
           onClick={() => {
             if (!requireAuth()) return;
             onUpload();
           }}
         >
-          <div className="studio-start-card__icon" aria-hidden="true">
-            <span className="i-ph:cloud-arrow-up text-2xl" />
-          </div>
-          <div className="studio-start-card__title">Upload game</div>
-          <div className="studio-start-card__body">
-            Drop an HTML5 folder or zip with root <code>index.html</code>. Opens straight in the Game preview.
-          </div>
+          <img
+            src="/studio-cards/upload-game.jpg"
+            alt="Upload game"
+            draggable={false}
+            loading="eager"
+            decoding="async"
+          />
         </button>
 
         <button
           type="button"
           className="studio-start-card studio-start-card--build"
+          aria-label="Build here"
+          title="Build here"
           onClick={() => {
             if (!requireAuth()) return;
             onModeChange('build');
           }}
         >
-          <div className="studio-start-card__icon" aria-hidden="true">
-            <span className="i-ph:magic-wand text-2xl" />
-          </div>
-          <div className="studio-start-card__title">Build here</div>
-          <div className="studio-start-card__body">
-            Paste your provider API key first, then prompt the Studio agent to generate and verify a playable game.
-          </div>
+          <img
+            src="/studio-cards/build-here.jpg"
+            alt="Build here"
+            draggable={false}
+            loading="eager"
+            decoding="async"
+          />
         </button>
 
         <button
           type="button"
           className="studio-start-card studio-start-card--cli"
+          aria-label="Build with CLI"
+          title="Build with CLI"
           onClick={() => onModeChange('cli')}
         >
-          <div className="studio-start-card__icon" aria-hidden="true">
-            <span className="i-ph:terminal-window text-2xl" />
-          </div>
-          <div className="studio-start-card__title">CLI installation</div>
-          <div className="studio-start-card__body">
-            Install the CLI with one command, then <code>thefortz login</code> and <code>thefortz publish</code> — or copy an agent prompt.
-          </div>
+          <img
+            src="/studio-cards/cli.jpg"
+            alt="Build with the CLI"
+            draggable={false}
+            loading="eager"
+            decoding="async"
+          />
         </button>
       </div>
     </div>
@@ -309,13 +455,6 @@ export function StudioStartHubStyles() {
   return (
     <style>{`
 .studio-start-hub { width: 100%; }
-.studio-start-hub__intro { margin: 0 0 14px; text-align: center; }
-.studio-start-hub__intro h2 {
-  margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.02em; color: #f5f3ff;
-}
-.studio-start-hub__intro p {
-  margin: 6px auto 0; max-width: 36rem; font-size: 0.82rem; line-height: 1.45; color: rgba(233,213,255,0.72);
-}
 .studio-start-grid {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
 }
@@ -323,62 +462,163 @@ export function StudioStartHubStyles() {
   .studio-start-grid { grid-template-columns: 1fr; }
 }
 .studio-start-card {
-  position: relative; overflow: hidden; text-align: left; cursor: pointer;
-  border-radius: 22px; padding: 26px 22px 22px; min-height: 168px;
-  display: flex; flex-direction: column;
-  border: 1px solid rgba(192,132,252,0.35);
-  background: linear-gradient(165deg, rgba(49,22,90,0.92), rgba(24,10,48,0.96));
-  box-shadow: 0 14px 34px rgba(8,4,20,0.45);
+  position: relative; overflow: hidden; cursor: pointer; padding: 0; line-height: 0;
+  aspect-ratio: 16 / 9; border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(20, 8, 40, 0.5);
+  box-shadow: 0 14px 34px rgba(8, 4, 20, 0.42);
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-  color: #f5f3ff;
+}
+.studio-start-card img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  transition: transform 320ms ease, filter 180ms ease;
 }
 .studio-start-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(216,180,254,0.7);
-  box-shadow: 0 22px 48px rgba(88,28,135,0.5), 0 0 34px rgba(168,85,247,0.3);
+  border-color: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 22px 48px rgba(40, 8, 76, 0.55), 0 0 30px rgba(255, 255, 255, 0.18);
 }
-.studio-start-card__icon {
-  width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center;
-  margin-bottom: 16px; border: 1px solid rgba(255,255,255,0.14);
-  box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+.studio-start-card:hover img { transform: scale(1.035); }
+.studio-start-card:active { transform: translateY(-1px); }
+.studio-start-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+
+.studio-build-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.studio-build-wrap__back {
+  border: 0; background: transparent; color: rgba(255, 255, 255, 0.82);
+  font-size: 0.76rem; font-weight: 700; cursor: pointer; padding: 4px 8px;
 }
-.studio-start-card--upload .studio-start-card__icon { background: linear-gradient(145deg,#34d399,#059669); }
-.studio-start-card--build .studio-start-card__icon { background: linear-gradient(145deg,#c084fc,#7c3aed); }
-.studio-start-card--cli .studio-start-card__icon { background: linear-gradient(145deg,#22d3ee,#6366f1); }
-.studio-start-card__title { font-size: 1.12rem; font-weight: 800; letter-spacing: 0.03em; }
-.studio-start-card__body { margin-top: 8px; font-size: 0.86rem; line-height: 1.5; color: rgba(233,213,255,0.82); }
-.studio-start-card__body code { color: #e9d5ff; font-size: 0.8rem; }
+.studio-build-wrap__back:hover { color: #ffffff; text-decoration: underline; }
+
+.studio-key-card {
+  position: relative; overflow: hidden; width: 100%; padding: 20px;
+  border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.28);
+  background:
+    radial-gradient(ellipse at 8% -10%, rgba(216, 180, 254, 0.32), transparent 55%),
+    linear-gradient(160deg, rgba(47, 20, 82, 0.96) 0%, rgba(24, 10, 46, 0.98) 100%);
+  box-shadow: 0 18px 46px rgba(8, 4, 20, 0.5);
+}
+.studio-key-card__glow {
+  pointer-events: none; position: absolute; inset: -60% 40% auto -10%; height: 130%;
+  background: radial-gradient(circle at 30% 40%, rgba(192, 132, 252, 0.4), transparent 62%);
+  filter: blur(6px);
+}
+.studio-key-card__head {
+  position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px;
+}
+.studio-key-card__badge {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px;
+  border-radius: 13px; color: #ffffff;
+  background: linear-gradient(145deg, #c084fc, #7c3aed);
+  box-shadow: 0 10px 24px rgba(124, 58, 237, 0.45);
+}
+.studio-key-card__copy { flex: 1; min-width: 0; }
+.studio-key-card__title { font-size: 1rem; font-weight: 800; color: #ffffff; letter-spacing: 0.01em; }
+.studio-key-card__sub {
+  margin-top: 4px; font-size: 0.76rem; line-height: 1.45; color: rgba(233, 213, 255, 0.78);
+}
+.studio-key-card__link {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+  font-size: 0.72rem; font-weight: 700; color: #d8b4fe; text-decoration: none;
+  border: 1px solid rgba(216, 180, 254, 0.4); border-radius: 9px; padding: 5px 9px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.studio-key-card__link:hover { color: #ffffff; border-color: rgba(255, 255, 255, 0.7); }
+
+.studio-key-field {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 8px 0 12px; min-height: 52px;
+  border-radius: 14px; border: 1.5px solid rgba(192, 132, 252, 0.42);
+  background: rgba(8, 4, 20, 0.62);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+.studio-key-field:focus-within {
+  border-color: rgba(233, 213, 255, 0.85);
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.25);
+  background: rgba(10, 5, 24, 0.75);
+}
+.studio-key-field.is-error {
+  border-color: rgba(248, 113, 113, 0.8);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+}
+.studio-key-field__lead { color: rgba(216, 180, 254, 0.7); flex: 0 0 auto; }
+.studio-key-field__input {
+  flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: transparent;
+  color: #f5f3ff; font-size: 0.85rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.02em;
+}
+.studio-key-field__input::placeholder { color: rgba(216, 196, 255, 0.42); }
+.studio-key-field__input:disabled { opacity: 0.6; }
+.studio-key-field__action {
+  flex: 0 0 auto; display: grid; place-items: center;
+  width: 32px; height: 32px; border-radius: 9px; cursor: pointer;
+  border: 1px solid rgba(192, 132, 252, 0.3);
+  background: rgba(255, 255, 255, 0.05); color: #e9d5ff; font-size: 0.95rem;
+  transition: background 140ms ease, color 140ms ease;
+}
+.studio-key-field__action:hover { background: rgba(168, 85, 247, 0.3); color: #ffffff; }
+.studio-key-field__action--text {
+  width: auto; padding: 0 10px; font-size: 0.68rem; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+
+.studio-key-card__error {
+  position: relative; z-index: 1;
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 11px;
+  border-radius: 11px; font-size: 0.75rem; line-height: 1.4;
+  color: #fecaca; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.45);
+}
+.studio-key-card__actions {
+  position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;
+}
+.studio-key-card__submit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  flex: 1 1 190px; min-height: 44px; padding: 0 18px; cursor: pointer;
+  border-radius: 12px; border: 1px solid rgba(233, 213, 255, 0.6);
+  background: linear-gradient(135deg, #a855f7, #6366f1); color: #ffffff;
+  font-size: 0.82rem; font-weight: 800; letter-spacing: 0.02em;
+  box-shadow: 0 10px 24px rgba(99, 102, 241, 0.38);
+  transition: filter 140ms ease, transform 140ms ease;
+}
+.studio-key-card__submit:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.studio-key-card__submit:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+.studio-key-card__ghost {
+  min-height: 44px; padding: 0 16px; cursor: pointer; border-radius: 12px;
+  border: 1px solid rgba(192, 132, 252, 0.45); background: transparent;
+  color: #e9d5ff; font-size: 0.78rem; font-weight: 700;
+}
+.studio-key-card__ghost:hover { background: rgba(168, 85, 247, 0.2); color: #ffffff; }
+.studio-key-card__foot {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 6px; margin-top: 12px;
+  font-size: 0.7rem; color: rgba(233, 213, 255, 0.58);
+}
+
+.studio-build-ready { width: 100%; }
+.studio-build-ready__row {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-bottom: 12px; font-size: 0.74rem; color: rgba(255, 255, 255, 0.9);
+}
+.studio-build-ready__dot {
+  width: 8px; height: 8px; border-radius: 999px; background: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.9);
+}
+.studio-build-ready__name { font-weight: 700; }
+.studio-build-ready__swap {
+  border: 0; background: transparent; cursor: pointer; padding: 0 2px;
+  color: #e9d5ff; font-size: 0.72rem; text-decoration: underline; text-underline-offset: 2px;
+}
+.studio-build-ready__swap:hover { color: #ffffff; }
 
 .studio-start-panel, .studio-cli-shell {
   width: 100%; border-radius: 18px; overflow: hidden;
-  border: 1px solid rgba(192,132,252,0.4);
+  border: 1px solid rgba(192, 132, 252, 0.4);
   background: linear-gradient(165deg, rgba(42,18,78,0.96), rgba(18,8,40,0.98));
   box-shadow: 0 16px 40px rgba(8,4,20,0.5);
 }
-.studio-start-panel { padding: 14px 14px 16px; }
-.studio-start-panel__bar { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
-.studio-start-panel__title { font-weight: 800; color: #f8fafc; font-size: 0.95rem; }
-.studio-start-panel__sub { font-size: 0.75rem; color: rgba(233,213,255,0.7); margin-top: 2px; }
 .studio-start-back {
   border: 1px solid rgba(192,132,252,0.35); background: rgba(255,255,255,0.04);
   color: #e9d5ff; border-radius: 10px; padding: 6px 10px; font-size: 0.75rem; cursor: pointer;
-}
-.studio-build-api {
-  border-radius: 14px; padding: 12px; margin-bottom: 12px;
-  border: 1px solid rgba(168,85,247,0.35); background: rgba(88,28,135,0.22);
-}
-.studio-build-api__label {
-  display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; color: #f3e8ff; margin-bottom: 8px;
-}
-.studio-pill {
-  font-size: 0.65rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
-}
-.studio-pill.ok { background: rgba(52,211,153,0.2); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.45); }
-.studio-pill.warn { background: rgba(251,191,36,0.15); color: #fde68a; border: 1px solid rgba(251,191,36,0.4); }
-.studio-build-api__row { display: flex; flex-wrap: wrap; gap: 8px; }
-.studio-build-api__input {
-  flex: 1 1 220px; min-height: 40px; border-radius: 10px; padding: 0 12px;
-  border: 1px solid rgba(192,132,252,0.4); background: rgba(8,4,20,0.65); color: #f5f3ff; font-size: 0.82rem;
 }
 .studio-primary-btn, .studio-ghost-btn, .studio-cli-generate {
   border-radius: 10px; padding: 0 14px; min-height: 40px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
@@ -390,11 +630,6 @@ export function StudioStartHubStyles() {
 }
 .studio-ghost-btn {
   border: 1px solid rgba(192,132,252,0.35); background: transparent; color: #e9d5ff;
-}
-.studio-build-api__link { display: inline-block; margin-top: 8px; font-size: 0.74rem; color: #c4b5fd; }
-.studio-build-locked {
-  border-radius: 12px; padding: 16px; text-align: center; font-size: 0.8rem; color: rgba(233,213,255,0.75);
-  border: 1px dashed rgba(192,132,252,0.35); background: rgba(0,0,0,0.2);
 }
 
 .studio-cli-shell {
@@ -444,9 +679,6 @@ export function StudioStartHubStyles() {
 .studio-cli-prompt { color: #c4b5fd; font-weight: 700; }
 .studio-cli-dim { color: rgba(196,181,253,0.55); }
 .studio-cli-ok { color: #6ee7b7; margin-right: 6px; }
-.studio-cli-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 12px; }
-.studio-cli-user { font-size: 0.72rem; color: #a5b4fc; }
-.studio-cli-user.muted { color: rgba(233,213,255,0.45); }
 .studio-cli-error {
   margin-bottom: 10px; padding: 8px 10px; border-radius: 10px;
   background: rgba(239,68,68,0.15); border: 1px solid rgba(248,113,113,0.4); color: #fecaca;
@@ -463,22 +695,6 @@ export function StudioStartHubStyles() {
   background: rgba(124,58,237,0.35); color: #f5f3ff; padding: 0 12px; cursor: pointer; font-size: 0.72rem;
 }
 .studio-cli-commands { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
-.studio-cli-agent {
-  margin: 8px 0 12px; padding: 12px; border-radius: 12px;
-  background: rgba(0,0,0,0.4); border: 1px solid rgba(139,92,246,0.4);
-  display: flex; flex-direction: column; gap: 10px;
-}
-.studio-cli-agent__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.studio-cli-agent__title {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.7rem; letter-spacing: 0.06em; color: #c4b5fd; font-weight: 700;
-}
-.studio-cli-agent__prompt {
-  margin: 0; max-height: 160px; overflow: auto; padding: 10px 12px; border-radius: 10px;
-  background: rgba(0,0,0,0.5); border: 1px solid rgba(167,139,250,0.35);
-  color: #ddd6fe; font-size: 0.7rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
-}
-.studio-cli-agent .studio-cli-generate { align-self: flex-start; }
 .studio-cli-help {
   margin: 8px 0 12px; padding: 12px 14px; border-radius: 12px;
   background: rgba(0,0,0,0.4); border: 1px solid rgba(139,92,246,0.4);

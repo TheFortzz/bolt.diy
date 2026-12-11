@@ -32,6 +32,8 @@ import { validationState } from '~/lib/runtime/build-validator';
 import { harnessState, harnessIsBusy } from '~/lib/stores/harness';
 import { GameImportModal } from './GameImportModal';
 import { StudioStartHub, StudioStartHubStyles, persistApiKeys, type StudioStartMode } from './StudioStartHub';
+import { StudioModeMenu } from './StudioModeMenu';
+import DotsBackground from './DotsBackground';
 
 const Workbench = lazy(() =>
   import('~/components/workbench/Workbench.client').then((module) => ({ default: module.Workbench })),
@@ -428,6 +430,37 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       persistApiKeys(next);
     };
 
+    /* "Build here" dropdown: same guards as the start cards. */
+    const promptSignIn = () => {
+      toast.info('Sign in on thefortz.me to continue.');
+
+      if (typeof window !== 'undefined') {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'thefortz-open-login' }, '*');
+        } else {
+          isAuthModalOpen.set(true);
+        }
+      }
+    };
+
+    const handleModeSelect = (next: Exclude<StudioStartMode, 'hub'>) => {
+      if (!authStore.get().user) {
+        promptSignIn();
+        return;
+      }
+
+      setStartMode(next);
+    };
+
+    const handleMenuUpload = () => {
+      if (!authStore.get().user) {
+        promptSignIn();
+        return;
+      }
+
+      setGameImportOpen(true);
+    };
+
     const handleFileUpload = () => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -501,6 +534,14 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         }
       >
         <ClientOnly>{() => <Menu />}</ClientOnly>
+        {!chatStarted && (
+          <StudioModeMenu
+            mode={startMode}
+            sidebarOpen={sidebarOpen}
+            onSelect={handleModeSelect}
+            onUpload={handleMenuUpload}
+          />
+        )}
         <div
           className={classNames(
             'flex flex-row overflow-hidden w-full h-full transition-[padding] duration-200 ease-in-out',
@@ -561,8 +602,11 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                   className="w-full mx-auto px-2 sm:px-0 mb-2.5"
                   style={{
                     maxWidth: '52rem',
+                    position: 'relative',
+                    zIndex: 1,
                   }}
                 >
+                  {startMode === 'hub' ? <DotsBackground /> : null}
                   <StudioStartHubStyles />
                   <StudioStartHub
                     mode={startMode}

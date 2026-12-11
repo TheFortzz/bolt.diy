@@ -7,9 +7,8 @@
   min-height: 0;
   color-scheme: dark;
   color: #f8fafc;
-  background: radial-gradient(ellipse at 85% 0%, rgba(216, 180, 254, 0.25), transparent 48%),
-    radial-gradient(ellipse at 15% 100%, rgba(168, 85, 247, 0.22), transparent 52%),
-    linear-gradient(165deg, #381a60 0%, #2d134e 45%, #240d40 100%);
+  /* Transparent so the Games-tab magenta (and the dot canvas) shows through. */
+  background: transparent;
   --bolt-elements-borderColor: rgba(192, 132, 252, 0.32);
   --bolt-elements-borderColorActive: #d8b4fe;
   --bolt-elements-bg-depth-1: #2e1352;
