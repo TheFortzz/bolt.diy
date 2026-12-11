@@ -118,66 +118,61 @@ export function StudioModeMenu({ mode, sidebarOpen, onSelect, onUpload }: Props)
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-radius: 12px;
-  background: #5f21b7;
-  box-shadow: 0 6px 18px rgba(15, 5, 40, 0.35);
-  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  border-radius: 0;
+  /* Exactly the Games-tab backdrop: #1730b8 + 31% magenta. */
+  background-color: #1730b8;
+  background-image: linear-gradient(rgb(255 0 182 / 31%), rgb(255 0 182 / 31%));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  transition: transform 160ms ease, filter 160ms ease;
 }
 .studio-mode-menu__trigger:hover {
   transform: translateY(-1px);
-  background: #6f2bd2;
-  box-shadow: 0 10px 24px rgba(15, 5, 40, 0.45);
+  filter: brightness(1.12);
 }
 .studio-mode-menu__caret { transition: transform 160ms ease; opacity: 0.85; }
 .studio-mode-menu__caret.is-open { transform: rotate(180deg); }
+/* No box: the panel is just readable text over the page. */
 .studio-mode-menu__panel {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  width: 274px;
-  padding: 6px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(24, 10, 44, 0.97);
-  box-shadow: 0 18px 44px rgba(6, 2, 18, 0.6);
-  backdrop-filter: blur(10px);
+  width: 300px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
   animation: studioModeMenuIn 140ms ease;
 }
 .studio-mode-menu__item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: block;
   width: 100%;
-  padding: 9px 10px;
+  padding: 8px 2px;
   text-align: left;
   cursor: pointer;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   background: transparent;
-  color: #f5f3ff;
-  transition: background 140ms ease;
-}
-.studio-mode-menu__item:hover { background: rgba(168, 85, 247, 0.24); }
-.studio-mode-menu__icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
-.studio-mode-menu__icon--cli { background: linear-gradient(145deg, #22d3ee, #6366f1); }
-.studio-mode-menu__icon--upload { background: linear-gradient(145deg, #34d399, #059669); }
-.studio-mode-menu__title { display: block; font-size: 0.8rem; font-weight: 700; }
+.studio-mode-menu__item:hover .studio-mode-menu__title {
+  color: #ffd6f6;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Text only — the icon chips are gone. */
+.studio-mode-menu__icon { display: none; }
+.studio-mode-menu__title { display: block; font-size: 0.86rem; font-weight: 800; letter-spacing: 0.02em; }
 .studio-mode-menu__hint {
   display: block;
   margin-top: 2px;
-  font-size: 0.68rem;
-  line-height: 1.35;
-  color: rgba(233, 213, 255, 0.66);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 @keyframes studioModeMenuIn {
   from { opacity: 0; transform: translateY(-4px); }

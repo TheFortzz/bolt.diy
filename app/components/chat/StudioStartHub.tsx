@@ -461,32 +461,36 @@ export function StudioStartHubStyles() {
   return (
     <style>{`
 .studio-start-hub { width: 100%; }
+/* 40% wider than before (744 → 1041) and styled like the Games-tab cards. */
 .studio-start-grid {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
-  width: 100%; max-width: 744px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+  width: 100%; max-width: 1041px; margin: 0 auto;
 }
 @media (max-width: 820px) {
-  .studio-start-grid { grid-template-columns: 1fr; max-width: 300px; }
+  .studio-start-grid { grid-template-columns: 1fr; max-width: 360px; }
 }
 .studio-start-card {
   position: relative; overflow: hidden; cursor: pointer; padding: 0; line-height: 0;
-  aspect-ratio: 1 / 1; border-radius: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(20, 8, 40, 0.5);
-  box-shadow: 0 14px 34px rgba(8, 4, 20, 0.42);
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  aspect-ratio: 1 / 1; border-radius: 0;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-top: 2.5px solid #ffffff;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.45);
+  background: #0a1230;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
 }
 .studio-start-card img {
   display: block; width: 100%; height: 100%; object-fit: cover;
   transition: transform 320ms ease, filter 180ms ease;
 }
 .studio-start-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 22px 48px rgba(40, 8, 76, 0.55), 0 0 30px rgba(255, 255, 255, 0.18);
+  transform: translateY(-3px) scale(1.02);
+  border-color: #ffffff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.35),
+    0 0 22px rgba(168, 85, 247, 0.55), 0 0 34px rgba(89, 169, 255, 0.35);
 }
-.studio-start-card:hover img { transform: scale(1.035); }
-.studio-start-card:active { transform: translateY(-1px); }
+.studio-start-card:hover img { transform: scale(1.05); filter: brightness(1.08); }
+.studio-start-card:active { transform: translateY(1px) scale(0.99); }
 .studio-start-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
 
 .studio-build-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }

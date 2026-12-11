@@ -550,7 +550,9 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         }
       >
         <ClientOnly>{() => <Menu />}</ClientOnly>
-        {!chatStarted && (
+        {/* Hidden on the start hub: the three boxes are the way in. It appears
+            only after a mode is chosen, and its panel opens on click. */}
+        {!chatStarted && startMode !== 'hub' && (
           <StudioModeMenu
             mode={startMode}
             sidebarOpen={sidebarOpen}
