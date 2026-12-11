@@ -1,10 +1,16 @@
-import { memo, useMemo } from 'react';
+import { Suspense, lazy, memo, useMemo } from 'react';
 import { useStore } from '@nanostores/react';
-import { Markdown } from './Markdown';
 import { ThoughtProcess } from './ThoughtProcess';
 import { Artifact } from './Artifact';
 import { workbenchStore } from '~/lib/stores/workbench';
 import styles from '~/components/chat/ChatExperience.module.scss';
+
+/*
+ * Markdown pulls in react-markdown plus Shiki's highlighter, which is by far
+ * the largest part of the start-up bundle. Nothing needs it until a reply
+ * exists, so it loads on the first assistant message.
+ */
+const Markdown = lazy(() => import('./Markdown').then((module) => ({ default: module.Markdown })));
 
 interface AssistantMessageProps {
   content: string;
@@ -136,9 +142,17 @@ export const AssistantMessage = memo(({ content, isStreaming = false, messageId 
 
       {cleanText ? (
         <div className={styles.AssistantContent}>
-          <Markdown html isStreaming={isStreaming}>
-            {cleanText}
-          </Markdown>
+          <Suspense
+            fallback={
+              <div className="whitespace-pre-wrap text-sm leading-relaxed text-bolt-elements-textPrimary">
+                {cleanText}
+              </div>
+            }
+          >
+            <Markdown html isStreaming={isStreaming}>
+              {cleanText}
+            </Markdown>
+          </Suspense>
         </div>
       ) : null}
 

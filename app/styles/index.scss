@@ -7,14 +7,24 @@
 @use 'components/editor.scss';
 @use 'components/toast.scss';
 
-@import url('https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Lilita+One&family=Anton&display=swap');
+/*
+ * thefortz.me Games tab backdrop: a #1730b8 page with a 31% magenta wash
+ * painted on top. Reproducing both layers (instead of one flat #5f21b7 block)
+ * gives the studio the exact same colour and depth as the games grid.
+ */
+html {
+  height: 100%;
+  width: 100%;
+  background-color: #1730b8 !important;
+  background-image: none !important;
+  color: #ffffff;
+  overflow: hidden;
+}
 
-html,
 body {
   height: 100%;
   width: 100%;
-  /* Same magenta as thefortz.me's Games tab. */
-  background-color: #5f21b7 !important;
+  background-color: rgb(255 0 182 / 31%) !important;
   background-image: none !important;
   color: #ffffff;
   overflow: hidden;

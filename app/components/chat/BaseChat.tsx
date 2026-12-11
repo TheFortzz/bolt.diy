@@ -14,14 +14,13 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import styles from './BaseChat.module.scss';
 import { ExportChatButton } from '~/components/chat/chatExportAndImport/ExportChatButton';
 import { toast } from 'react-toastify';
-import { SettingsWindow } from '~/components/settings/SettingsWindow';
-import { CommunityGalleryModal } from '~/components/gallery/CommunityGalleryModal';
+
 import { workbenchStore } from '~/lib/stores/workbench';
 import useViewport from '~/lib/hooks';
 
 import { isSidebarOpen, isGalleryOpen } from '~/lib/stores/sidebar';
 import { authStore, isAuthModalOpen, checkAuthSession } from '~/lib/auth/appwrite';
-import { AppwriteAuthModal } from '~/components/auth/AppwriteAuthModal';
+
 
 import FilePreview from './FilePreview';
 import { AiWorkingGif } from './AiWorkingGif';
@@ -30,13 +29,30 @@ import { SpeechRecognitionButton } from '~/components/chat/SpeechRecognition';
 import type { IProviderSetting, ProviderInfo } from '~/types/model';
 import { validationState } from '~/lib/runtime/build-validator';
 import { harnessState, harnessIsBusy } from '~/lib/stores/harness';
-import { GameImportModal } from './GameImportModal';
+
 import { StudioStartHub, StudioStartHubStyles, persistApiKeys, type StudioStartMode } from './StudioStartHub';
 import { StudioModeMenu } from './StudioModeMenu';
 import DotsBackground from './DotsBackground';
 
 const Workbench = lazy(() =>
   import('~/components/workbench/Workbench.client').then((module) => ({ default: module.Workbench })),
+);
+
+/*
+ * Dialogs are opened by the user, so they stay out of the start-up bundle.
+ * Settings alone drags in every provider tab and its model catalogue.
+ */
+const SettingsWindow = lazy(() =>
+  import('~/components/settings/SettingsWindow').then((module) => ({ default: module.SettingsWindow })),
+);
+const CommunityGalleryModal = lazy(() =>
+  import('~/components/gallery/CommunityGalleryModal').then((module) => ({ default: module.CommunityGalleryModal })),
+);
+const AppwriteAuthModal = lazy(() =>
+  import('~/components/auth/AppwriteAuthModal').then((module) => ({ default: module.AppwriteAuthModal })),
+);
+const GameImportModal = lazy(() =>
+  import('./GameImportModal').then((module) => ({ default: module.GameImportModal })),
 );
 
 const TEXTAREA_MIN_HEIGHT = 70;
@@ -958,32 +974,34 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
             }
           </ClientOnly>
         </div>
-        <AppwriteAuthModal />
-        <SettingsWindow
-          open={isSettingsOpen}
-          initialTab="providers"
-          onClose={() => setIsSettingsOpen(false)}
-          providerSelection={
-            <ModelSelector
-              key={provider?.name + ':' + modelList.length}
-              model={model}
-              setModel={setModel}
-              modelList={modelList}
-              provider={provider}
-              setProvider={setProvider}
-              providerList={providerList || PROVIDER_LIST}
-              apiKeys={apiKeys}
-            />
-          }
-        />
-        <CommunityGalleryModal
-          open={galleryOpen}
-          onClose={() => isGalleryOpen.set(false)}
-          onSelectPrompt={(prompt) => {
-            handleSelectTemplate(prompt);
-          }}
-        />
-        <GameImportModal open={gameImportOpen} onClose={() => setGameImportOpen(false)} />
+        <Suspense fallback={null}>
+          <AppwriteAuthModal />
+          <SettingsWindow
+            open={isSettingsOpen}
+            initialTab="providers"
+            onClose={() => setIsSettingsOpen(false)}
+            providerSelection={
+              <ModelSelector
+                key={provider?.name + ':' + modelList.length}
+                model={model}
+                setModel={setModel}
+                modelList={modelList}
+                provider={provider}
+                setProvider={setProvider}
+                providerList={providerList || PROVIDER_LIST}
+                apiKeys={apiKeys}
+              />
+            }
+          />
+          <CommunityGalleryModal
+            open={galleryOpen}
+            onClose={() => isGalleryOpen.set(false)}
+            onSelectPrompt={(prompt) => {
+              handleSelectTemplate(prompt);
+            }}
+          />
+          <GameImportModal open={gameImportOpen} onClose={() => setGameImportOpen(false)} />
+        </Suspense>
       </div>
     );
 

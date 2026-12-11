@@ -393,8 +393,10 @@ export function StudioStartHub({
           }}
         >
           <img
-            src="/studio-cards/upload-game.jpg"
+            src="/studio-cards/upload-game.webp"
             alt="Upload game"
+            width={512}
+            height={512}
             draggable={false}
             loading="eager"
             decoding="async"
@@ -412,8 +414,10 @@ export function StudioStartHub({
           }}
         >
           <img
-            src="/studio-cards/build-here.jpg"
+            src="/studio-cards/build-here.webp"
             alt="Build here"
+            width={512}
+            height={512}
             draggable={false}
             loading="eager"
             decoding="async"
@@ -428,8 +432,10 @@ export function StudioStartHub({
           onClick={() => onModeChange('cli')}
         >
           <img
-            src="/studio-cards/cli.jpg"
+            src="/studio-cards/cli.webp"
             alt="Build with the CLI"
+            width={512}
+            height={512}
             draggable={false}
             loading="eager"
             decoding="async"
@@ -457,13 +463,14 @@ export function StudioStartHubStyles() {
 .studio-start-hub { width: 100%; }
 .studio-start-grid {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
+  width: 100%; max-width: 744px; margin: 0 auto;
 }
 @media (max-width: 820px) {
-  .studio-start-grid { grid-template-columns: 1fr; }
+  .studio-start-grid { grid-template-columns: 1fr; max-width: 300px; }
 }
 .studio-start-card {
   position: relative; overflow: hidden; cursor: pointer; padding: 0; line-height: 0;
-  aspect-ratio: 16 / 9; border-radius: 20px;
+  aspect-ratio: 1 / 1; border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: rgba(20, 8, 40, 0.5);
   box-shadow: 0 14px 34px rgba(8, 4, 20, 0.42);

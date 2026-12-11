@@ -28,6 +28,11 @@ export const links: LinksFunction = () => [
     rel: 'apple-touch-icon',
     href: '/thefortzicon.png',
   },
+  /* Start-hub art: tiny WebPs, fetched with the document instead of after
+     hydration, which is when the hub cards render. */
+  { rel: 'preload', as: 'image', href: '/studio-cards/upload-game.webp', type: 'image/webp' },
+  { rel: 'preload', as: 'image', href: '/studio-cards/build-here.webp', type: 'image/webp' },
+  { rel: 'preload', as: 'image', href: '/studio-cards/cli.webp', type: 'image/webp' },
   { rel: 'stylesheet', href: reactToastifyStyles },
   { rel: 'stylesheet', href: tailwindReset },
   { rel: 'stylesheet', href: globalStyles },

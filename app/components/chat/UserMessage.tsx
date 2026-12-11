@@ -1,5 +1,8 @@
+import { Suspense, lazy } from 'react';
 import { MODEL_REGEX, PROVIDER_REGEX, STUDIO_MODE_REGEX } from '~/utils/constants';
-import { Markdown } from './Markdown';
+
+/* Loaded with the first message, not with the start screen (see AssistantMessage). */
+const Markdown = lazy(() => import('./Markdown').then((module) => ({ default: module.Markdown })));
 
 interface UserMessageProps {
   content: string | Array<{ type: string; text?: string; image?: string }>;
@@ -26,7 +29,9 @@ export function UserMessage({ content, annotations }: UserMessageProps) {
       <div className="overflow-hidden pt-[2px] bg-transparent">
         <div className="flex flex-col items-start gap-3">
           <div className="w-full min-w-0">
-            <Markdown limitedMarkdown>{textContent}</Markdown>
+            <Suspense fallback={<p className="whitespace-pre-wrap">{textContent}</p>}>
+              <Markdown limitedMarkdown>{textContent}</Markdown>
+            </Suspense>
           </div>
           {images.length > 0 && (
             <div className="flex flex-wrap gap-2 w-full">
@@ -50,7 +55,9 @@ export function UserMessage({ content, annotations }: UserMessageProps) {
 
   return (
     <div className="overflow-hidden pt-[2px] bg-transparent">
-      <Markdown limitedMarkdown>{textContent}</Markdown>
+      <Suspense fallback={<p className="whitespace-pre-wrap">{textContent}</p>}>
+        <Markdown limitedMarkdown>{textContent}</Markdown>
+      </Suspense>
     </div>
   );
 }
