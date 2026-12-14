@@ -84,9 +84,12 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
       : `${(selection.totalBytes / (1024 * 1024)).toFixed(1)} MB`
     : '';
 
+  const pickCard =
+    'group flex min-h-[184px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#ff7a1a]/45 bg-[#0a1329] px-4 py-5 text-base font-black text-white transition hover:-translate-y-0.5 hover:border-[#ff9a3c] hover:bg-[#111d3a] disabled:translate-y-0 disabled:opacity-45';
+
   return (
     <div
-      className="fixed inset-0 z-[1000] grid place-items-center bg-[#050713]/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[1000] grid place-items-center bg-[#04081a]/80 p-4 backdrop-blur-md"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !importing) onClose();
@@ -96,19 +99,30 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="game-import-title"
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#34445f] bg-[#111827] text-[#f1f5f9] shadow-[0_32px_110px_rgba(0,0,0,.72)]"
+        className="w-full max-w-2xl overflow-hidden rounded-3xl border border-white/15 bg-[#0e1830] text-white shadow-[0_40px_120px_rgba(0,0,0,.7)]"
       >
-        <div className="flex items-start gap-4 border-b border-[#29364a] bg-[#151f30] px-5 py-5 sm:px-7">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-[#3b6478] bg-[#132a38]">
-            <img src="/thefortzicon.png" alt="" className="h-9 w-9 object-contain" />
+        {/* Header: dark bar, one orange badge as the accent */}
+        <div className="flex items-start gap-4 border-b border-white/10 bg-[#0a1329] px-5 py-5 sm:px-7">
+          <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(150deg,#ff9d45,#ee550f)] shadow-[0_12px_26px_rgba(238,85,15,.38)]">
+            <span className="i-ph:upload-simple-bold text-3xl text-white" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="mb-1 text-[10px] font-black uppercase tracking-[.22em] text-[#7dd3fc]">HTML5 · Game import</div>
-            <h2 id="game-import-title" className="text-xl font-black tracking-wide text-[#f8fafc]">
+            <div className="mb-1 text-[11px] font-black uppercase tracking-[.24em] text-[#ffb37a]">
+              HTML5 · Game import
+            </div>
+            <h2 id="game-import-title" className="text-2xl font-black leading-tight tracking-tight text-white">
               Import an HTML5 game
             </h2>
-            <p className="mt-1 text-sm leading-5 text-[#cbd5e1]">
-              Choose a ZIP or game files. Any <code className="rounded bg-[#263449] px-1 text-[#bae6fd]">.html</code> page works—we’ll make it <code className="rounded bg-[#263449] px-1 text-[#bae6fd]">index.html</code> for the Game iframe.
+            <p className="mt-1.5 text-sm leading-6 text-[#b9c8e8]">
+              Choose a ZIP or the game files. Any{' '}
+              <code className="rounded-md border border-[#ff7a1a]/40 bg-[#ff7a1a]/15 px-1.5 py-0.5 font-bold text-[#ffc795]">
+                .html
+              </code>{' '}
+              page works — we make it{' '}
+              <code className="rounded-md border border-[#ff7a1a]/40 bg-[#ff7a1a]/15 px-1.5 py-0.5 font-bold text-[#ffc795]">
+                index.html
+              </code>{' '}
+              for the Game iframe.
             </p>
           </div>
           <button
@@ -116,7 +130,7 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
             onClick={onClose}
             disabled={importing}
             aria-label="Close upload dialog"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#aab7c8] transition hover:bg-[#273449] hover:text-white disabled:opacity-40"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/5 text-[#b9c8e8] transition hover:border-white/30 hover:bg-white/10 hover:text-white disabled:opacity-40"
           >
             <span className="i-ph:x-bold text-lg" />
           </button>
@@ -128,21 +142,25 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
               type="button"
               onClick={() => zipInput.current?.click()}
               disabled={validating || importing}
-              className="group flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-[#356078] bg-[#142b39] px-4 text-sm font-bold text-[#f1f5f9] transition hover:border-[#67c6e8] hover:bg-[#19384a] disabled:opacity-50"
+              className={pickCard}
             >
-              <span className="i-ph:file-zip text-2xl text-cyan-200" />
+              <span className="grid h-20 w-20 place-items-center rounded-2xl bg-[linear-gradient(150deg,#ff9d45,#ee550f)] text-white shadow-[0_12px_26px_rgba(238,85,15,.35)] transition group-hover:scale-105">
+                <span className="i-ph:file-zip-bold text-[2.4rem]" />
+              </span>
               <span>Choose a ZIP</span>
-              <span className="text-xs font-normal text-[#c0ccda]">Finds the first HTML page inside</span>
+              <span className="text-center text-xs font-semibold text-[#93a7cc]">Finds the first HTML page inside</span>
             </button>
             <button
               type="button"
               onClick={() => filesInput.current?.click()}
               disabled={validating || importing}
-              className="group flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-[#5a4e7b] bg-[#242039] px-4 text-sm font-bold text-[#f1f5f9] transition hover:border-[#a78bfa] hover:bg-[#2e284a] disabled:opacity-50"
+              className={pickCard}
             >
-              <span className="i-ph:files text-2xl text-violet-200" />
+              <span className="grid h-20 w-20 place-items-center rounded-2xl bg-[linear-gradient(150deg,#ffb15c,#f26214)] text-white shadow-[0_12px_26px_rgba(238,85,15,.35)] transition group-hover:scale-105">
+                <span className="i-ph:folder-open-bold text-[2.4rem]" />
+              </span>
               <span>Choose game files</span>
-              <span className="text-xs font-normal text-[#c0ccda]">Select any .html page and its assets</span>
+              <span className="text-center text-xs font-semibold text-[#93a7cc]">Select any .html page and its assets</span>
             </button>
           </div>
 
@@ -160,56 +178,65 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
             className="hidden"
             onChange={(event) => void handleSelection(Array.from(event.target.files || []))}
           />
+
           {validating && (
             <div
-              className="flex items-center gap-2 rounded-lg border border-[#356078] bg-[#142b39] px-3 py-3 text-sm text-[#d8f3ff]"
+              className="flex items-center gap-3 rounded-xl border border-white/12 bg-white/5 px-4 py-3 text-sm font-bold text-[#dbe6ff]"
               role="status"
             >
-              <span className="i-svg-spinners:90-ring-with-bg text-lg" />
+              <span className="i-svg-spinners:90-ring-with-bg text-xl text-[#ffb37a]" />
               Checking browser compatibility and entry files…
             </div>
           )}
 
           {selection && !validating && (
-            <div className="flex items-start gap-3 rounded-lg border border-[#34745b] bg-[#122d26] px-3 py-3.5">
-              <span className="i-ph:check-circle-fill mt-0.5 text-lg text-emerald-300" />
+            <div className="flex items-start gap-3 rounded-xl border border-[#4ade80]/40 bg-[#4ade80]/10 px-4 py-4">
+              <span className="i-ph:check-circle-fill mt-0.5 text-2xl text-[#6ee7a0]" />
               <div className="min-w-0 text-sm">
-                <div className="font-semibold text-[#d1fae5]">HTML5 game accepted</div>
-                <div className="mt-1 text-xs text-[#b7e4ce]">
+                <div className="text-base font-black text-white">HTML5 game accepted</div>
+                <div className="mt-1 text-xs font-semibold text-[#b9c8e8]">
                   {selection.entryPoint} · {selection.files.length} files · {sizeLabel}
                 </div>
-                <div className="mt-1 text-xs text-[#b7e4ce]">This replaces the current workspace files.</div>
+                <div className="mt-1 text-xs font-semibold text-[#b9c8e8]">This replaces the current workspace files.</div>
               </div>
             </div>
           )}
 
           {validationError && (
             <div
-              className="rounded-lg border border-[#80622d] bg-[#332816] px-3 py-3 text-sm leading-5 text-[#ffedc2]"
+              className="rounded-xl border border-[#f87171]/45 bg-[#ef4444]/12 px-4 py-3 text-sm font-semibold leading-6 text-[#fecaca]"
               role="alert"
             >
-              <span className="i-ph:warning-circle mr-2 align-[-2px] text-base" />
+              <span className="i-ph:warning-circle mr-2 align-[-2px] text-lg" />
               {validationError}
             </div>
           )}
 
           {buildBusy && (
-            <div className="rounded-lg border border-[#80622d] bg-[#332816] px-3 py-2.5 text-xs leading-5 text-[#ffedc2]">
+            <div className="rounded-xl border border-[#ff7a1a]/40 bg-[#ff7a1a]/10 px-4 py-3 text-xs font-semibold leading-5 text-[#ffd0a8]">
               Stop the active build before replacing its workspace.
             </div>
           )}
 
-          <div className="border-t border-[#29364a] pt-3 text-[11px] leading-5 text-[#c0ccda]">
-            The archive or selection must contain at least one .html file. We keep its neighboring game files and run them in the Game iframe.
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-3 text-[11px] font-semibold text-[#8ea2c8]">
+            <span className="flex items-center gap-1.5">
+              <span className="i-ph:check-bold text-[#4ade80]" aria-hidden="true" /> ZIP or loose files
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="i-ph:check-bold text-[#4ade80]" aria-hidden="true" /> At least one .html file
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="i-ph:check-bold text-[#4ade80]" aria-hidden="true" /> Assets stay next to the page
+            </span>
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[#29364a] bg-[#0f1724] px-5 py-4 sm:px-7">
+        <div className="flex items-center justify-end gap-2 border-t border-white/10 bg-[#0a1329] px-5 py-4 sm:px-7">
           <button
             type="button"
             onClick={onClose}
             disabled={importing}
-            className="rounded-lg px-4 py-2 text-sm text-[#d1d9e4] transition hover:bg-[#273449] hover:text-white disabled:opacity-50"
+            className="rounded-xl border border-blue-300/55 bg-[#1d4ed8] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#2563eb] disabled:opacity-50"
           >
             Cancel
           </button>
@@ -217,13 +244,9 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
             type="button"
             onClick={() => void handleContinue()}
             disabled={!selection || validating || importing || buildBusy}
-            className="flex items-center gap-2 rounded-lg bg-[#7dd3fc] px-5 py-2 text-sm font-bold text-[#0b1724] transition hover:bg-[#a5e2fb] disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex items-center gap-2 rounded-xl border border-blue-200/70 bg-[linear-gradient(135deg,#2563eb,#1d4ed8)] px-6 py-2.5 text-sm font-black text-white shadow-[0_10px_24px_rgba(37,99,235,.4)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
           >
-            {importing ? (
-              <span className="i-svg-spinners:90-ring-with-bg" />
-            ) : (
-              <span className="i-ph:arrow-right-bold" />
-            )}
+            {importing ? <span className="i-svg-spinners:90-ring-with-bg" /> : <span className="i-ph:arrow-right-bold" />}
             {importing ? 'Opening Game…' : 'Import & run game'}
           </button>
         </div>

@@ -6,24 +6,27 @@ import { bytesToDataUrl } from '~/lib/runtime/html5-game-import';
 import { getWebContainer } from '~/lib/webcontainer';
 import { toast } from 'react-toastify';
 
+/**
+ * Only genres that have artwork in https://thefortz.me/newcatagories — the
+ * other icons (adventure, Board, music, simulation, sports) 404, which left
+ * broken images in the publish box.
+ */
 const STUDIO_GENRES = [
-  { id: 'ACTION', label: 'Action', file: 'action.png', color: '#ef4444', code: 'AC' },
-  { id: 'ADVENTURE', label: 'Adventure', file: 'adventure.png', color: '#0369a1', code: 'AD' },
-  { id: 'BOARD', label: 'Board', file: 'Board.png', color: '#d97706', code: 'BO' },
+  { id: 'ACTION', label: 'Action', file: 'action.png', color: '#f11c19', code: 'AC' },
   { id: 'HORROR', label: 'Horror', file: 'horror.png', color: '#991b1b', code: 'HO' },
-  { id: 'MULTIPLAYER', label: 'Multiplayer', file: 'multiplayer.png', color: '#2563eb', code: 'MP' },
-  { id: 'MUSIC', label: 'Music', file: 'music.png', color: '#ec4899', code: 'MU' },
-  { id: 'PUZZLE', label: 'Puzzle', file: 'puzzle.png', color: '#0891b2', code: 'PU' },
-  { id: 'RACING', label: 'Racing', file: 'racing.png', color: '#6b7280', code: 'RA' },
-  { id: 'SIMULATION', label: 'Simulation', file: 'simulation.png', color: '#059669', code: 'SI' },
-  { id: 'SPORTS', label: 'Sports', file: 'sports.png', color: '#16a34a', code: 'SP' },
-  { id: 'STRATEGY', label: 'Strategy', file: 'stratagy.png', color: '#0d9488', code: 'ST' },
+  { id: 'MULTIPLAYER', label: 'Multiplayer', file: 'multiplayer.png', color: '#105aca', code: 'MP' },
+  { id: 'PUZZLE', label: 'Puzzle', file: 'puzzle.png', color: '#06b6d4', code: 'PU' },
+  { id: 'RACING', label: 'Racing', file: 'racing.png', color: '#c2c1c3', code: 'RA' },
+  { id: 'STRATEGY', label: 'Strategy', file: 'stratagy.png', color: '#7e838b', code: 'ST' },
 ] as const;
 
 const STUDIO_GENRE_ALIASES: Record<string, string> = {
-  AC: 'ACTION', AD: 'ADVENTURE', BO: 'BOARD', HO: 'HORROR', MP: 'MULTIPLAYER',
-  MU: 'MUSIC', PU: 'PUZZLE', RA: 'RACING', SI: 'SIMULATION', SP: 'SPORTS', ST: 'STRATEGY',
-  FIGHTING: 'ACTION', ARCADE: 'ACTION', KNOWLEDGE: 'BOARD', CARDS: 'BOARD', RPG: 'ADVENTURE', SANDBOX: 'SIMULATION',
+  AC: 'ACTION', HO: 'HORROR', MP: 'MULTIPLAYER', PU: 'PUZZLE', RA: 'RACING', ST: 'STRATEGY',
+  // Genres that no longer have artwork map to the closest one we still show,
+  // so older games keep a valid genre instead of an empty selection.
+  AD: 'ACTION', ADVENTURE: 'ACTION', FIGHTING: 'ACTION', ARCADE: 'ACTION', SP: 'ACTION', SPORTS: 'ACTION', MU: 'ACTION', MUSIC: 'ACTION',
+  BO: 'PUZZLE', BOARD: 'PUZZLE', KNOWLEDGE: 'PUZZLE', CARDS: 'PUZZLE',
+  SI: 'STRATEGY', SIMULATION: 'STRATEGY', SANDBOX: 'STRATEGY', RPG: 'ACTION',
 };
 
 function parseStudioGenres(raw: string): string[] {
@@ -617,7 +620,7 @@ export function PublishButton() {
                     </label>
                     <span className="text-[10px] font-extrabold text-sky-200/70">{genres.length}/5</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     {STUDIO_GENRES.map((item) => {
                       const active = genres.includes(item.id);
                       const atLimit = genres.length >= 5 && !active;
