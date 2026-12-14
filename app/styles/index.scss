@@ -24,7 +24,8 @@ html {
 body {
   height: 100%;
   width: 100%;
-  background-color: rgb(255 0 182 / 31%) !important;
+  /* Same surface as the Games tab. */
+  background-color: #1730b8 !important;
   background-image: none !important;
   color: #ffffff;
   overflow: hidden;

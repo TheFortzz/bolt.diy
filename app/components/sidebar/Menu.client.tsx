@@ -15,7 +15,7 @@ import { workbenchStore } from '~/lib/stores/workbench';
 import { authStore, isAuthModalOpen, appwriteLogout } from '~/lib/auth/appwrite';
 import { getProjectIcon } from '~/utils/projectIcons';
 import { normalizeAvatarUrl } from '~/utils/avatar';
-import { StudioAnalyticsModal } from './StudioAnalyticsModal';
+
 
 const menuVariants = {
   closed: {
@@ -58,7 +58,6 @@ export const Menu = () => {
   const [dialogContent, setDialogContent] = useState<DialogContent>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'chat-history' | 'providers' | 'features' | 'debug' | 'connection'>('providers');
-  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
 
   const loadEntries = useCallback(() => {
     const processItems = (items: ChatHistoryItem[]) => {
@@ -130,6 +129,38 @@ export const Menu = () => {
     };
   }, [loadEntries]);
 
+  // Dashboard and the three start buttons all open the start hub. On a chat
+  // page they go home first, so the hub always appears full screen.
+  const openStart = (mode: 'hub' | 'upload' | 'build' | 'cli' | 'analytics') => {
+    workbenchStore.showWorkbench.set(false);
+    isGalleryOpen.set(false);
+
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.location.pathname = '/';
+
+      return;
+    }
+
+    window.dispatchEvent(new CustomEvent('thefortz-studio-start', { detail: mode }));
+  };
+
+  // Profile opens the creator's own profile tab on thefortz.me. Inside the
+  // Studio iframe the site switches tab; on its own it goes to /profile.
+  const openProfile = () => {
+    workbenchStore.showWorkbench.set(false);
+    isGalleryOpen.set(false);
+
+    if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'thefortz-switch-tab', tab: 'profile' }, '*');
+
+      return;
+    }
+
+    if (typeof window !== 'undefined') {
+      window.location.href = '/profile';
+    }
+  };
+
   const handleDeleteClick = (event: React.UIEvent, item: ChatHistoryItem) => {
     event.preventDefault();
     setDialogContent({ type: 'delete', item });
@@ -196,70 +227,74 @@ export const Menu = () => {
           )}
         </div>
 
-        {/* ── Action Buttons: New Game, Builder Box, Created, Analytics (Styled as Button 53) ── */}
+        {/* ── Action Buttons: Dashboard + the three start actions ── */}
         <div className={`flex flex-col gap-3 my-2 ${open ? 'px-3 py-1' : 'py-1 items-center'}`}>
-          {/* New Game Button */}
-          <a
-            href="/"
-            role="button"
-            title="Create New Game"
-            className={`button-53 ${!open ? 'button-53-rail' : 'gap-2'}`}
-          >
-            <div className="i-ph:plus-bold text-base text-[#15803d] flex-shrink-0" />
-            {open && <span className="text-[#4c1d95] font-black text-xs tracking-wide uppercase">New Game</span>}
-          </a>
-
-          {/* Workspace (Code & Game) Button */}
+          {/* Dashboard — shows the three start boxes full screen */}
           <button
             type="button"
             role="button"
-            onClick={() => {
-              workbenchStore.showWorkbench.set(!showWorkbench);
-            }}
-            title={showWorkbench ? 'Close Workspace' : 'Open Workspace (Code & Game)'}
-            className={`button-53 button-53-orange ${!open ? 'button-53-rail' : 'gap-2'}`}
+            onClick={() => openStart('hub')}
+            title="Dashboard — open the three start boxes"
+            className={`button-53 ${!open ? 'button-53-rail' : 'gap-2'}`}
             style={{
-              background: 'linear-gradient(180deg, rgba(255, 154, 0, 0.9), rgba(234, 88, 12, 0.92))',
-              border: '1px solid rgba(120, 53, 15, 0.8)',
+              background: 'linear-gradient(180deg, rgba(255, 154, 0, 0.95), rgba(234, 88, 12, 0.96))',
+              border: '1px solid rgba(120, 53, 15, 0.85)',
               color: '#fff7ed',
             }}
           >
-            <div className="i-ph:code-bold text-base text-white flex-shrink-0" />
-            {open && <span className="font-black text-xs tracking-wide uppercase text-white">{showWorkbench ? 'Close Workspace' : 'Workspace'}</span>}
+            <div className="i-ph:squares-four-bold text-base text-white flex-shrink-0" />
+            {open && <span className="font-black text-xs tracking-wide uppercase text-white">Dashboard</span>}
           </button>
 
-          {/* Created Projects & Showcase Button */}
+          {/* Upload — same action as the Upload game box */}
           <button
             type="button"
             role="button"
-            onClick={() => isGalleryOpen.set(true)}
-            title="Open Created Games & Published Projects"
+            onClick={() => openStart('upload')}
+            title="Upload game — drop an HTML5 folder or zip"
             className={`button-53 ${!open ? 'button-53-rail' : 'gap-2'}`}
             style={{
-              background: 'linear-gradient(180deg, rgba(34, 197, 94, 0.9), rgba(22, 163, 74, 0.96))',
-              border: '1px solid rgba(20, 83, 45, 0.8)',
-              color: '#ecfdf5',
+              background: 'linear-gradient(180deg, rgba(168, 85, 247, 0.92), rgba(109, 40, 217, 0.96))',
+              border: '1px solid rgba(76, 29, 149, 0.85)',
+              color: '#f5f3ff',
             }}
           >
-            <div className="i-ph:squares-four-fill text-base text-white flex-shrink-0" />
-            {open && <span className="font-black text-xs tracking-wide uppercase text-white">Created</span>}
+            <div className="i-ph:cloud-arrow-up-bold text-base text-white flex-shrink-0" />
+            {open && <span className="font-black text-xs tracking-wide uppercase text-white">Upload</span>}
           </button>
 
-          {/* Analytics Button */}
+          {/* Analytics — opens the analytics workspace in the studio area */}
           <button
             type="button"
             role="button"
-            onClick={() => setIsAnalyticsOpen(true)}
-            title="Studio Analytics & Local Storage"
+            onClick={() => openStart('analytics')}
+            title="Analytics — plays, play time, followers and top games"
             className={`button-53 ${!open ? 'button-53-rail' : 'gap-2'}`}
             style={{
-              background: 'linear-gradient(180deg, rgba(250, 204, 21, 0.9), rgba(202, 138, 4, 0.96))',
-              border: '1px solid rgba(120, 53, 15, 0.75)',
-              color: '#fff7ed',
+              background: 'linear-gradient(180deg, rgba(74, 222, 128, 0.9), rgba(21, 128, 61, 0.96))',
+              border: '1px solid rgba(20, 83, 45, 0.85)',
+              color: '#f0fdf4',
             }}
           >
-            <div className="i-ph:chart-bar-fill text-base text-white flex-shrink-0" />
+            <div className="i-ph:chart-line-up-bold text-base text-white flex-shrink-0" />
             {open && <span className="font-black text-xs tracking-wide uppercase text-white">Analytics</span>}
+          </button>
+
+          {/* Profile — opens the creator's own profile tab */}
+          <button
+            type="button"
+            role="button"
+            onClick={openProfile}
+            title="Profile — open your profile page"
+            className={`button-53 ${!open ? 'button-53-rail' : 'gap-2'}`}
+            style={{
+              background: 'linear-gradient(180deg, rgba(56, 189, 248, 0.9), rgba(29, 78, 216, 0.96))',
+              border: '1px solid rgba(12, 74, 110, 0.85)',
+              color: '#eff6ff',
+            }}
+          >
+            <div className="i-ph:user-circle-bold text-base text-white flex-shrink-0" />
+            {open && <span className="font-black text-xs tracking-wide uppercase text-white">Profile</span>}
           </button>
         </div>
 
@@ -502,13 +537,6 @@ export const Menu = () => {
         onClose={() => setIsSettingsOpen(false)}
       />
 
-      {/* ── Studio Analytics & Appwrite Full Dashboard ── */}
-      <StudioAnalyticsModal
-        open={isAnalyticsOpen}
-        onClose={() => setIsAnalyticsOpen(false)}
-        projectsCount={list.length}
-        projects={list}
-      />
     </>
   );
 };

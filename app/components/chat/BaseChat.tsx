@@ -30,8 +30,8 @@ import type { IProviderSetting, ProviderInfo } from '~/types/model';
 import { validationState } from '~/lib/runtime/build-validator';
 import { harnessState, harnessIsBusy } from '~/lib/stores/harness';
 
-import { StudioStartHub, StudioStartHubStyles, persistApiKeys, type StudioStartMode } from './StudioStartHub';
-import { StudioModeMenu } from './StudioModeMenu';
+import { StudioStartHub, StudioStartHubStyles, StudioKeyPopup, persistApiKeys, type StudioStartMode } from './StudioStartHub';
+import { StudioAnalytics } from './StudioAnalytics';
 import DotsBackground from './DotsBackground';
 
 const Workbench = lazy(() =>
@@ -148,6 +148,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [galleryOpen, setGalleryOpen] = useState(false);
     const [gameImportOpen, setGameImportOpen] = useState(false);
+    const [keyPopupOpen, setKeyPopupOpen] = useState(false);
     const [startMode, setStartMode] = useState<StudioStartMode>('hub');
     const [showWorkbench, setShowWorkbench] = useState(false);
     const [auth, setAuth] = useState<{ user: any }>({ user: null });
@@ -174,6 +175,28 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         unsubWorkbench();
         unsubAuth();
       };
+    }, []);
+
+    // Sidebar buttons (Dashboard / Upload / Build Here / CLI) drive the start hub.
+    useEffect(() => {
+      const onStart = (event: Event) => {
+        const mode = (event as CustomEvent<string>).detail;
+
+        if (mode === 'upload') {
+          setStartMode('hub');
+          setGameImportOpen(true);
+
+          return;
+        }
+
+        if (mode === 'hub' || mode === 'build' || mode === 'cli' || mode === 'analytics') {
+          setStartMode(mode as StudioStartMode);
+        }
+      };
+
+      window.addEventListener('thefortz-studio-start', onStart);
+
+      return () => window.removeEventListener('thefortz-studio-start', onStart);
     }, []);
 
     const FORTZ_PROMPT_COST = 10;
@@ -356,8 +379,9 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       const needsOwnKey = provider && !['Ollama', 'LMStudio'].includes(provider.name);
 
       if (needsOwnKey && !apiKeys[provider.name]) {
-        toast.info('🔌 Connect your own AI in Settings → Providers to start building!');
-        setIsSettingsOpen(true);
+        // Popup key box instead of a dead end: the prompt unlocks as soon as
+        // the key is saved.
+        setKeyPopupOpen(true);
         return;
       }
 
@@ -446,37 +470,6 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       persistApiKeys(next);
     };
 
-    /* "Build here" dropdown: same guards as the start cards. */
-    const promptSignIn = () => {
-      toast.info('Sign in on thefortz.me to continue.');
-
-      if (typeof window !== 'undefined') {
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'thefortz-open-login' }, '*');
-        } else {
-          isAuthModalOpen.set(true);
-        }
-      }
-    };
-
-    const handleModeSelect = (next: Exclude<StudioStartMode, 'hub'>) => {
-      if (!authStore.get().user) {
-        promptSignIn();
-        return;
-      }
-
-      setStartMode(next);
-    };
-
-    const handleMenuUpload = () => {
-      if (!authStore.get().user) {
-        promptSignIn();
-        return;
-      }
-
-      setGameImportOpen(true);
-    };
-
     const handleFileUpload = () => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -550,16 +543,6 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         }
       >
         <ClientOnly>{() => <Menu />}</ClientOnly>
-        {/* Hidden on the start hub: the three boxes are the way in. It appears
-            only after a mode is chosen, and its panel opens on click. */}
-        {!chatStarted && startMode !== 'hub' && (
-          <StudioModeMenu
-            mode={startMode}
-            sidebarOpen={sidebarOpen}
-            onSelect={handleModeSelect}
-            onUpload={handleMenuUpload}
-          />
-        )}
         <div
           className={classNames(
             'flex flex-row overflow-hidden w-full h-full transition-[padding] duration-200 ease-in-out',
@@ -579,9 +562,10 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
           >
             <div
               className={classNames('pt-2 px-2 sm:px-4 flex-1 flex flex-col min-h-0 overflow-hidden', {
-                'h-full': isWorkbenchActive || chatStarted,
+                'h-full': isWorkbenchActive || chatStarted || startMode === 'analytics',
                 'justify-end': isWorkbenchActive && !chatStarted,
-                'justify-center items-center my-auto pb-6 sm:pb-10': !chatStarted && !isWorkbenchActive,
+                'justify-center items-center my-auto pb-6 sm:pb-10':
+                  !chatStarted && !isWorkbenchActive && startMode !== 'analytics',
               })}
             >
               <ClientOnly>
@@ -619,13 +603,19 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                 <div
                   className="w-full mx-auto px-2 sm:px-0 mb-2.5"
                   style={{
-                    maxWidth: '52rem',
+                    // The start hub and analytics fill the whole area right of the sidebar.
+                    maxWidth: startMode === 'hub' || startMode === 'analytics' ? '100%' : '52rem',
+                    height: startMode === 'analytics' ? '100%' : undefined,
+                    minHeight: 0,
                     position: 'relative',
                     zIndex: 1,
+                    // A clear gap between the sidebar and the analytics workspace.
+                    paddingLeft: startMode === 'analytics' ? 18 : undefined,
                   }}
                 >
                   {startMode === 'hub' ? <DotsBackground /> : null}
                   <StudioStartHubStyles />
+                  {startMode === 'analytics' ? <StudioAnalytics /> : (
                   <StudioStartHub
                     mode={startMode}
                     onModeChange={setStartMode}
@@ -635,7 +625,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                     onApiKeyChange={handleApiKeyChange}
                     onOpenSettings={() => setIsSettingsOpen(true)}
                     buildComposer={
-                      startMode === 'build' ? (
+                      startMode === 'build' || startMode === 'hub' ? (
                         <div className="mt-1">
                           <FilePreview
                             files={uploadedFiles}
@@ -734,6 +724,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                       ) : null
                     }
                   />
+                  )}
                 </div>
               )}
 
@@ -1003,6 +994,20 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
             }}
           />
           <GameImportModal open={gameImportOpen} onClose={() => setGameImportOpen(false)} />
+
+          {/* Popup key box after Send when no AI key is saved yet. */}
+          {keyPopupOpen && (!provider || !apiKeys[provider.name]) ? (
+            <StudioKeyPopup
+              provider={provider}
+              apiKeys={apiKeys}
+              onApiKeyChange={handleApiKeyChange}
+              onOpenSettings={() => {
+                setKeyPopupOpen(false);
+                setIsSettingsOpen(true);
+              }}
+              onClose={() => setKeyPopupOpen(false)}
+            />
+          ) : null}
         </Suspense>
       </div>
     );
