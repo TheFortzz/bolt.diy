@@ -3,6 +3,8 @@ import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/gene
 import { buildGeneratedAssetRuntimeScript } from '~/lib/runtime/generated-asset-runtime';
 import { looksLikeEsm, probeHtmlInlineScripts, probeModuleSyntax } from '~/lib/runtime/js-syntax';
 import { fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
+import { isNonGamePath, isValidGameScript } from '~/lib/runtime/game-file-filter';
+import { inlineModuleRelativeUrls } from '~/lib/runtime/publish-inline';
 
 /*
  * Port ranges served by the Studio's own embedded static servers. The ranges
@@ -2332,6 +2334,40 @@ export function buildFallbackHtml(
       ? [{ path: cleanWorkDirRelativePath(path), content: dirent.content }]
       : [],
   );
+
+  /*
+   * A project served from its own folder can load workers with
+   * `new URL('./worker.js', import.meta.url)`. In the single-file fallback
+   * preview (blob URL) that turns into "Invalid URL". Rewrite those references
+   * to Blob/data URLs before inlining so the fallback behaves like the server.
+   */
+  const fallbackTextByPath: Record<string, string> = {};
+  for (const file of sourceFiles) {
+    fallbackTextByPath[file.path] = file.content;
+  }
+  const fallbackUrlRewrites: string[] = [];
+  const runtimeReferencedFiles = new Set<string>();
+  for (const file of sourceFiles) {
+    if (!/\.(?:m?js|cjs|jsx)$/i.test(file.path)) {
+      continue;
+    }
+    try {
+      const rewritten = inlineModuleRelativeUrls(file.content, file.path, (target) => {
+        const text = fallbackTextByPath[target];
+        return text === undefined ? undefined : { text };
+      });
+      if (rewritten.rewrites.length) {
+        file.content = rewritten.code;
+        for (const item of rewritten.rewrites) {
+          fallbackUrlRewrites.push(`${item.from}: ${item.spec} -> ${item.target}`);
+          runtimeReferencedFiles.add(item.target);
+        }
+      }
+    } catch {
+      // keep original source
+    }
+  }
+
   const getFileEntry = (refPath: string) => resolveStaticPreviewFileLoose(sourceFiles, refPath);
   const strippedRefs: string[] = [];
 
@@ -2447,6 +2483,43 @@ export function buildFallbackHtml(
     'start.js',
   ];
 
+  const syntaxIssueFiles = new Set(syntaxIssues.map((issue) => issue.replace(/^([^:]+):.*$/, '$1').trim()));
+  const reachableModules = new Set<string>();
+  const reachableQueue = [...inlinedFiles];
+  const joinImportPath = (importer: string, spec: string): string => {
+    const base = importer.includes('/') ? importer.slice(0, importer.lastIndexOf('/') + 1) : '';
+    const parts: string[] = [];
+    for (const segment of `${base}${spec}`.split('/')) {
+      if (!segment || segment === '.') {
+        continue;
+      }
+      if (segment === '..') {
+        parts.pop();
+      } else {
+        parts.push(segment);
+      }
+    }
+    return parts.join('/');
+  };
+  while (reachableQueue.length) {
+    const current = reachableQueue.shift() as string;
+    const entry = getFileEntry(current);
+    if (!entry || reachableModules.has(entry.path)) {
+      continue;
+    }
+    reachableModules.add(entry.path);
+    for (const match of entry.content.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']/g)) {
+      const spec = match[1] || match[2] || match[3];
+      if (!spec || !spec.startsWith('.')) {
+        continue;
+      }
+      const dependency = getFileEntry(joinImportPath(entry.path, spec));
+      if (dependency && !reachableModules.has(dependency.path)) {
+        reachableQueue.push(dependency.path);
+      }
+    }
+  }
+
   const projectJsFiles: string[] = [];
 
   for (const [p, dirent] of Object.entries(files)) {
@@ -2454,6 +2527,11 @@ export function buildFallbackHtml(
       const norm = cleanWorkDirRelativePath(p);
 
       if (
+        !isNonGamePath(norm) &&
+        isValidGameScript(norm, String(dirent.content)) &&
+        !syntaxIssueFiles.has(norm) &&
+        !reachableModules.has(norm) &&
+        !runtimeReferencedFiles.has(norm) &&
         !norm.startsWith('node_modules/') &&
         !norm.startsWith('.') &&
         !norm.includes('.test.') &&
@@ -2759,6 +2837,7 @@ export function buildFallbackHtml(
     inlinedFiles: [...inlinedFiles],
     strippedRefs,
     syntaxIssues,
+    urlRewrites: fallbackUrlRewrites,
     inlinedAssets: Object.keys(liveAssets),
     scriptsInjected: dependencyScripts.length,
     entryScriptsInjected: entryScripts.length,

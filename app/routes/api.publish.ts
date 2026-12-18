@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { cleanWorkDirRelativePath } from '~/utils/diff';
 import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/generated-assets';
 import { mathUtilsScript } from '~/lib/runtime/static-preview';
+import { filterGameFileRecord } from '~/lib/runtime/game-file-filter';
 
 const DEFAULT_ENDPOINT = 'https://fra.cloud.appwrite.io/v1';
 const DEFAULT_PROJECT_ID = '6a83071d00217ab38269';
@@ -176,7 +177,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       env?.APPWRITE_GAMES_COLLECTION_ID || process.env.APPWRITE_GAMES_COLLECTION_ID || DEFAULT_COLLECTION_ID;
     const bucketId = env?.APPWRITE_BUCKET_ID || process.env.APPWRITE_BUCKET_ID || DEFAULT_BUCKET_ID;
 
-    const cleanFiles: Record<string, string> = {};
+    let cleanFiles: Record<string, string> = {};
 
     for (const [path, value] of Object.entries(input.files)) {
       const cleanPath = cleanWorkDirRelativePath(path);
@@ -198,6 +199,9 @@ export async function action({ context, request }: ActionFunctionArgs) {
         cleanFiles[cleanPath] = value.content;
       }
     }
+
+    const filteredPublish = filterGameFileRecord(cleanFiles);
+    cleanFiles = filteredPublish.files as Record<string, string>;
 
     if (Object.keys(cleanFiles).length === 0) {
       return json(

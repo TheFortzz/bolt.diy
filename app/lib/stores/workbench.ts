@@ -31,6 +31,7 @@ import { repairImportedGameSource } from '~/lib/runtime/source-splice-repair';
 import type { Html5GameFile } from '~/lib/runtime/html5-game-import';
 import { generatedAssets } from '~/lib/stores/generated-assets';
 import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
+import { filterHtml5GameFiles } from '~/lib/runtime/game-file-filter';
 
 export interface ArtifactState {
   id: string;
@@ -867,6 +868,14 @@ listenOn(0);
   async importHtml5Game(files: Html5GameFile[]) {
     if (!files.length) {
       throw new Error('There are no validated game files to import.');
+    }
+
+    const filteredImport = filterHtml5GameFiles(files);
+    fortzDiag('import:filtered', { dropped: filteredImport.dropped, keptCount: filteredImport.files.length });
+    files = filteredImport.files;
+
+    if (!files.length) {
+      throw new Error('There are no game files to import.');
     }
 
     await this.waitForExecutionQueue();

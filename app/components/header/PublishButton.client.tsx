@@ -5,7 +5,9 @@ import { generatedAssets } from '~/lib/stores/generated-assets';
 import { bytesToDataUrl } from '~/lib/runtime/html5-game-import';
 import { getWebContainer } from '~/lib/webcontainer';
 import { toast } from 'react-toastify';
-import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
+import { analyzeFortzProjectFiles, extractFortzTextFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
+import { filterGameFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
+import { inlineModuleRelativeUrls } from '~/lib/runtime/publish-inline';
 
 /**
  * Only genres that have artwork in https://thefortz.me/newcatagories — the
@@ -424,18 +426,64 @@ export function PublishButton() {
         }
       }
 
+      const filteredForPublish = filterGameFileRecord(projectFiles as Record<string, any>);
+      const publishFiles: Record<string, any> = { ...filteredForPublish.files };
+      const textFilesForInline = extractFortzTextFiles(projectFiles);
+      const moduleUrlRewrites: string[] = [];
+      const readPublishContent = (entry: any): string | undefined =>
+        typeof entry === 'string'
+          ? entry
+          : entry && typeof entry === 'object' && typeof entry.content === 'string'
+            ? entry.content
+            : undefined;
+      const inlineLookup = (targetPath: string) => {
+        const normalized = normalizeGameFilePath(targetPath);
+        const text = textFilesForInline[normalized];
+        if (text !== undefined) {
+          return { text };
+        }
+        if (assetPayloads[normalized]) {
+          return { dataUrl: assetPayloads[normalized] };
+        }
+        return undefined;
+      };
+      for (const [rawPath, entry] of Object.entries(publishFiles)) {
+        const path = normalizeGameFilePath(rawPath);
+        if (!/\.(?:m?js|cjs|jsx)$/i.test(path)) {
+          continue;
+        }
+        const content = readPublishContent(entry);
+        if (content === undefined) {
+          continue;
+        }
+        try {
+          const rewritten = inlineModuleRelativeUrls(content, path, inlineLookup);
+          if (rewritten.rewrites.length) {
+            publishFiles[rawPath] =
+              typeof entry === 'string' ? rewritten.code : { ...(entry as Record<string, unknown>), content: rewritten.code };
+            for (const item of rewritten.rewrites) {
+              moduleUrlRewrites.push(`${item.from}: ${item.spec} -> ${item.target}`);
+            }
+          }
+        } catch {
+          // keep original source
+        }
+      }
+
       fortzDiag('publish:payload-ready', {
         mode: window.parent !== window ? 'site-bridge' : 'direct-api',
         editingGameId: editingGame?.id || null,
         title: finalTitle,
         genre: finalGenre,
-        files: summarizeFortzFiles(projectFiles),
+        droppedFiles: filteredForPublish.dropped,
+        moduleUrlRewrites,
+        files: summarizeFortzFiles(publishFiles),
         assets: Object.entries(assetPayloads).map(([path, dataUrl]) => ({
           path,
           dataUrlChars: dataUrl.length,
           bytes: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
         })),
-        analysis: analyzeFortzProjectFiles(projectFiles, Object.keys(assetPayloads)),
+        analysis: analyzeFortzProjectFiles(publishFiles, Object.keys(assetPayloads)),
       });
 
       if (window.parent !== window) {
@@ -508,7 +556,7 @@ export function PublishButton() {
                     description: description.trim(),
                     thumbDataUrl,
                     updateGameId: editingGame?.id,
-                    files: projectFiles,
+                    files: publishFiles,
                     assets: assetPayloads,
                   },
                 },
@@ -530,7 +578,7 @@ export function PublishButton() {
             description: description.trim(),
             thumbDataUrl,
             updateGameId: editingGame?.id,
-            files: projectFiles,
+            files: publishFiles,
             assets: assetPayloads,
           }),
         });
