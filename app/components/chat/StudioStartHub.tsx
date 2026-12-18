@@ -373,18 +373,30 @@ export function StudioStartHub({
 
     return (
       <div className="fcli">
-        <div className="fcli__head">
-          <div className="fcli__badge" aria-hidden="true">
-            <span className="i-ph:terminal-window text-2xl" />
+        <div className="fcli__bar">
+          <div className="fcli__dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
           </div>
-          <div className="fcli__copy">
-            <div className="fcli__kicker">Ship from your terminal</div>
-            <div className="fcli__title">TheFortz CLI</div>
-            <div className="fcli__sub">Three commands. No token to copy.</div>
+          <div className="fcli__bar-title">
+            <span className="i-ph:terminal-window" aria-hidden="true" />
+            thefortz — cli
           </div>
           <button type="button" className="fcli__back" onClick={() => onModeChange('hub')}>
             ← All options
           </button>
+        </div>
+
+        <div className="fcli__intro">
+          <div className="fcli__badge" aria-hidden="true">
+            <span className="i-ph:terminal-window text-2xl" />
+          </div>
+          <div className="fcli__intro-copy">
+            <div className="fcli__kicker">Ship from your terminal</div>
+            <h2 className="fcli__title">TheFortz CLI</h2>
+            <p className="fcli__sub">Install once, sign in with one browser click, then publish your game folder.</p>
+          </div>
         </div>
 
         <ol className="fcli__steps">
@@ -402,9 +414,10 @@ export function StudioStartHub({
                   <code>{row.cmd}</code>
                   <button
                     type="button"
-                    className="fcli__copy"
+                    className={`fcli__copy${copied === row.key ? ' is-copied' : ''}`}
                     onClick={() => void copyText(row.cmd, row.key)}
                     title={`Copy ${row.cmd}`}
+                    aria-label={copied === row.key ? 'Copied' : `Copy ${row.cmd}`}
                   >
                     {copied === row.key ? (
                       <span className="i-ph:check-bold" aria-hidden="true" />
@@ -420,32 +433,42 @@ export function StudioStartHub({
 
         {cliError ? <div className="fcli__error">{cliError}</div> : null}
 
-        <button type="button" className="fcli__toggle" onClick={() => setShowHelp((value) => !value)}>
-          <span className={showHelp ? 'i-ph:caret-up' : 'i-ph:caret-down'} aria-hidden="true" />
-          {showHelp ? 'Hide details' : 'How it works'}
-        </button>
+        <div className="fcli__more">
+          <button
+            type="button"
+            className="fcli__toggle"
+            onClick={() => setShowHelp((value) => !value)}
+            aria-expanded={showHelp}
+          >
+            <span className={showHelp ? 'i-ph:caret-up' : 'i-ph:caret-down'} aria-hidden="true" />
+            {showHelp ? 'Hide details' : 'How it works'}
+          </button>
 
-        {showHelp ? (
-          <ul className="fcli__help">
-            <li>
-              <code>npm i -g thefortz</code> installs the CLI once.
-            </li>
-            <li>
-              <code>thefortz login</code> opens thefortz.me to sign in. No token to copy.
-            </li>
-            <li>
-              <code>thefortz publish</code> zips this folder (root <code>index.html</code>) and publishes it.
-            </li>
-            <li>
-              Other targets: <code>thefortz publish path/to/game.html</code>, or add{' '}
-              <code>--title &quot;My Game&quot; --slug &quot;my-game&quot;</code>.
-            </li>
-            <li>New games go to review. The same slug publishes an update. Limit 25 MB.</li>
-          </ul>
-        ) : null}
+          {showHelp ? (
+            <ul className="fcli__help">
+              <li>
+                <code>npm i -g thefortz</code> installs the CLI once.
+              </li>
+              <li>
+                <code>thefortz login</code> opens thefortz.me to sign in. No token to copy.
+              </li>
+              <li>
+                <code>thefortz publish</code> zips this folder (root <code>index.html</code>) and publishes it.
+              </li>
+              <li>
+                Other targets: <code>thefortz publish path/to/game.html</code>, or add{' '}
+                <code>--title &quot;My Game&quot; --slug &quot;my-game&quot;</code>.
+              </li>
+              <li>New games go to review. The same slug publishes an update. Limit 25 MB.</li>
+            </ul>
+          ) : null}
+        </div>
 
         <div className="fcli__foot">
-          Root <code>index.html</code> required · 25 MB zip · preview at @username/slug
+          <span className="i-ph:info" aria-hidden="true" />
+          <span>
+            Root <code>index.html</code> required · 25 MB zip · preview at @username/slug
+          </span>
         </div>
       </div>
     );
@@ -603,8 +626,8 @@ export function StudioStartHubStyles() {
 .studio-start-card {
   position: relative; overflow: hidden; cursor: pointer; padding: 0; line-height: 0;
   aspect-ratio: 5 / 4; border-radius: 0;
-  border: 2px solid #ff9a3c;
-  border-top: 2.5px solid #ffb37a;
+  border: 2px solid #000000;
+  border-top: 2.5px solid #000000;
   border-bottom: 2px solid rgba(0, 0, 0, 0.45);
   background: #0a1230;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
@@ -616,7 +639,7 @@ export function StudioStartHubStyles() {
 }
 .studio-start-card:hover {
   transform: translateY(-3px) scale(1.02);
-  border-color: #ffb37a;
+  border-color: #000000;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.35),
     0 0 22px rgba(168, 85, 247, 0.55), 0 0 34px rgba(89, 169, 255, 0.35);
 }
@@ -994,88 +1017,135 @@ export function StudioStartHubStyles() {
   font-size: 0.7rem; font-weight: 700; color: #8ea2c8;
 }
 
-/* ── CLI tab: same dark panel as the key box, orange steps ──────────── */
+/* ── CLI tab: terminal-window card, orange accents ───────────────────── */
 .fcli {
-  width: 100%; text-align: left; overflow: hidden;
-  border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #0e1730; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  width: 100%; max-width: 680px; margin: 0 auto; text-align: left; overflow: hidden;
+  border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, #121d3a 0%, #0a1226 100%);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
 }
-.fcli__head {
-  display: flex; align-items: flex-start; gap: 12px;
-  padding: 18px 20px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); background: #121d3a;
+.fcli__bar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
 }
-.fcli__badge {
-  display: grid; place-items: center; width: 50px; height: 50px; flex: 0 0 50px;
-  border-radius: 15px; background: linear-gradient(150deg, #ff9d45, #ee550f); color: #ffffff;
-  box-shadow: 0 10px 22px rgba(238, 85, 15, 0.35);
+.fcli__dots { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.fcli__dots span { width: 10px; height: 10px; border-radius: 999px; background: #ff5f57; }
+.fcli__dots span:nth-child(2) { background: #febc2e; }
+.fcli__dots span:nth-child(3) { background: #28c840; }
+.fcli__bar-title {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; color: #8ea2c8;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.fcli__copy { flex: 1; min-width: 0; }
-.fcli__kicker { font-size: 0.62rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: #ffb37a; }
-.fcli__title { margin-top: 2px; font-size: 1.15rem; font-weight: 900; color: #ffffff; }
-.fcli__sub { margin-top: 2px; font-size: 0.76rem; font-weight: 600; color: #9fb3d9; }
 .fcli__back {
-  flex: 0 0 auto; cursor: pointer; border-radius: 11px; padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16); background: #17233f; color: #dfe9ff;
-  font-size: 0.74rem; font-weight: 800;
+  flex: 0 0 auto; cursor: pointer; border-radius: 10px; padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: #17233f; color: #dfe9ff;
+  font-size: 0.72rem; font-weight: 800;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
-.fcli__back:hover { border-color: rgba(255, 154, 60, 0.7); color: #ffc795; }
-.fcli__steps { list-style: none; margin: 0; padding: 16px 20px 4px; display: flex; flex-direction: column; gap: 12px; }
-.fcli__step { display: flex; gap: 12px; }
+.fcli__back:hover { border-color: rgba(255, 154, 60, 0.7); background: #1d2b4c; color: #ffc795; }
+.fcli__intro { display: flex; align-items: center; gap: 14px; padding: 20px 20px 16px; }
+.fcli__badge {
+  display: grid; place-items: center; width: 52px; height: 52px; flex: 0 0 52px;
+  border-radius: 16px; background: linear-gradient(150deg, #ff9d45, #ee550f); color: #ffffff;
+  box-shadow: 0 12px 26px rgba(238, 85, 15, 0.38);
+}
+.fcli__intro-copy { flex: 1; min-width: 0; }
+.fcli__kicker {
+  font-size: 0.62rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: #ffb37a;
+}
+.fcli__title { margin: 2px 0 0; font-size: 1.2rem; font-weight: 900; letter-spacing: 0.01em; color: #ffffff; }
+.fcli__sub { margin: 4px 0 0; font-size: 0.78rem; font-weight: 600; line-height: 1.45; color: #9fb3d9; }
+.fcli__steps {
+  list-style: none; margin: 0; padding: 0 20px 4px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.fcli__step {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 12px 12px 14px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.07);
+}
 .fcli__num {
-  display: grid; place-items: center; width: 26px; height: 26px; flex: 0 0 26px; margin-top: 2px;
+  display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px;
   border-radius: 9px; background: linear-gradient(150deg, #ff9d45, #ee550f); color: #ffffff;
-  font-size: 0.76rem; font-weight: 900;
+  font-size: 0.78rem; font-weight: 900;
 }
 .fcli__step-body { flex: 1; min-width: 0; }
 .fcli__step-label {
-  margin-bottom: 6px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
-  text-transform: uppercase; color: #c9d6f2;
+  margin-bottom: 7px; font-size: 0.68rem; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #9fb3d9;
 }
 .fcli__cmd {
-  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px;
-  border-radius: 12px; background: #070e20; border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px;
+  border-radius: 11px; background: #050b1a; border: 1px solid rgba(255, 255, 255, 0.09);
 }
-.fcli__prompt { color: #ff9d45; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.fcli__prompt {
+  flex: 0 0 auto; color: #ff9d45; font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 .fcli__cmd code {
   flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.82rem; color: #e8f0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 0.84rem; color: #eef3ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .fcli__copy {
-  display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px;
-  border-radius: 9px; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #17233f; color: #ffb37a;
+  display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px;
+  border-radius: 8px; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #16213d; color: #ffb37a; font-size: 0.95rem;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.fcli__copy:hover { background: #20304f; border-color: rgba(255, 154, 60, 0.6); color: #ffffff; }
+.fcli__copy:hover { background: #1e2d50; border-color: rgba(255, 154, 60, 0.6); color: #ffffff; }
+.fcli__copy.is-copied {
+  background: rgba(40, 200, 100, 0.16); border-color: rgba(40, 200, 100, 0.55); color: #6ee7b7;
+}
 .fcli__error {
   margin: 10px 20px 0; padding: 9px 12px; border-radius: 11px;
   background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(248, 113, 113, 0.45); color: #fecaca;
   font-size: 0.74rem; font-weight: 700;
 }
+.fcli__more { padding: 12px 20px 0; }
 .fcli__toggle {
-  display: inline-flex; align-items: center; gap: 6px; margin: 14px 20px 0;
-  padding: 9px 14px; border-radius: 11px; cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.14); background: #17233f; color: #ffb37a;
-  font-size: 0.74rem; font-weight: 800;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 8px 12px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: transparent; color: #c9d6f2;
+  font-size: 0.72rem; font-weight: 800;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.fcli__toggle:hover { background: #20304f; border-color: rgba(255, 154, 60, 0.6); color: #ffffff; }
+.fcli__toggle:hover { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 154, 60, 0.55); color: #ffc795; }
 .fcli__help {
-  margin: 12px 20px 0; padding: 14px 16px 14px 32px; border-radius: 12px;
-  background: #070e20; border: 1px solid rgba(255, 255, 255, 0.1);
-  display: flex; flex-direction: column; gap: 8px;
+  list-style: none; margin: 10px 0 0; padding: 14px 16px;
+  border-radius: 14px; background: #070e20; border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex; flex-direction: column; gap: 9px;
   font-size: 0.76rem; line-height: 1.55; color: #c9d6f2;
+}
+.fcli__help li { position: relative; padding-left: 16px; }
+.fcli__help li::before {
+  content: ''; position: absolute; left: 2px; top: 0.58em;
+  width: 6px; height: 6px; border-radius: 999px; background: #ff9d45;
 }
 .fcli__help code {
   color: #ffd9bd; background: rgba(255, 122, 26, 0.14); border: 1px solid rgba(255, 154, 60, 0.35);
   border-radius: 6px; padding: 0 5px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem;
 }
 .fcli__foot {
-  margin: 16px 20px 18px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 0.72rem; font-weight: 600; color: #93a7cc;
+  display: flex; align-items: center; gap: 6px;
+  margin: 16px 20px 0; padding: 12px 0 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.7rem; font-weight: 600; color: #8ea2c8;
 }
 .fcli__foot code { color: #ffd9bd; }
+.fcli__foot > [class*='i-ph'] { flex: 0 0 auto; color: #ffb37a; }
 
 @media (max-width: 520px) {
+  .fcli__intro { padding: 16px 16px 14px; }
+  .fcli__steps { padding: 0 16px 4px; }
+  .fcli__more { padding: 12px 16px 0; }
+  .fcli__error { margin-left: 16px; margin-right: 16px; }
+  .fcli__foot { margin-left: 16px; margin-right: 16px; }
+  .fcli__cmd code { font-size: 0.78rem; }
   .fkey__providers-grid { grid-template-columns: 1fr; }
   .fkey__get { display: none; }
 }
