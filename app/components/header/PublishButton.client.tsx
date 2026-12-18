@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '@nanostores/react';
 import { workbenchStore } from '~/lib/stores/workbench';
-import { generatedAssets } from '~/lib/stores/generated-assets';
+import { generatedAssets, type GeneratedAsset } from '~/lib/stores/generated-assets';
 import { bytesToDataUrl } from '~/lib/runtime/html5-game-import';
 import { getWebContainer } from '~/lib/webcontainer';
 import { toast } from 'react-toastify';
-import { analyzeFortzProjectFiles, extractFortzTextFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
+import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 import { filterGameFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
-import { inlineModuleRelativeUrls } from '~/lib/runtime/publish-inline';
+import { buildPublishHtml } from '~/lib/runtime/static-preview';
 
 /**
  * Only genres that have artwork in https://thefortz.me/newcatagories — the
@@ -428,46 +428,28 @@ export function PublishButton() {
 
       const filteredForPublish = filterGameFileRecord(projectFiles as Record<string, any>);
       const publishFiles: Record<string, any> = { ...filteredForPublish.files };
-      const textFilesForInline = extractFortzTextFiles(projectFiles);
-      const moduleUrlRewrites: string[] = [];
-      const readPublishContent = (entry: any): string | undefined =>
-        typeof entry === 'string'
-          ? entry
-          : entry && typeof entry === 'object' && typeof entry.content === 'string'
-            ? entry.content
-            : undefined;
-      const inlineLookup = (targetPath: string) => {
-        const normalized = normalizeGameFilePath(targetPath);
-        const text = textFilesForInline[normalized];
-        if (text !== undefined) {
-          return { text };
-        }
-        if (assetPayloads[normalized]) {
-          return { dataUrl: assetPayloads[normalized] };
-        }
-        return undefined;
-      };
-      for (const [rawPath, entry] of Object.entries(publishFiles)) {
+
+      const assetsForPublish: Record<string, GeneratedAsset> = {};
+      for (const [rawPath, dataUrl] of Object.entries(assetPayloads)) {
         const path = normalizeGameFilePath(rawPath);
-        if (!/\.(?:m?js|cjs|jsx)$/i.test(path)) {
+        if (!path || !dataUrl) {
           continue;
         }
-        const content = readPublishContent(entry);
-        if (content === undefined) {
-          continue;
-        }
-        try {
-          const rewritten = inlineModuleRelativeUrls(content, path, inlineLookup);
-          if (rewritten.rewrites.length) {
-            publishFiles[rawPath] =
-              typeof entry === 'string' ? rewritten.code : { ...(entry as Record<string, unknown>), content: rewritten.code };
-            for (const item of rewritten.rewrites) {
-              moduleUrlRewrites.push(`${item.from}: ${item.spec} -> ${item.target}`);
-            }
-          }
-        } catch {
-          // keep original source
-        }
+        assetsForPublish[path] = {
+          id: path,
+          path,
+          dataUrl,
+          byteLength: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
+        };
+      }
+
+      let prebuiltHtml = '';
+      let prebuiltHtmlError = '';
+      try {
+        prebuiltHtml = buildPublishHtml(publishFiles as any, assetsForPublish);
+      } catch (error) {
+        prebuiltHtmlError = error instanceof Error ? error.message : String(error);
+        fortzDiag('publish:html-build-failed', { message: prebuiltHtmlError });
       }
 
       fortzDiag('publish:payload-ready', {
@@ -476,7 +458,8 @@ export function PublishButton() {
         title: finalTitle,
         genre: finalGenre,
         droppedFiles: filteredForPublish.dropped,
-        moduleUrlRewrites,
+        prebuiltHtmlChars: prebuiltHtml.length,
+        prebuiltHtmlError,
         files: summarizeFortzFiles(publishFiles),
         assets: Object.entries(assetPayloads).map(([path, dataUrl]) => ({
           path,
@@ -558,6 +541,7 @@ export function PublishButton() {
                     updateGameId: editingGame?.id,
                     files: publishFiles,
                     assets: assetPayloads,
+                    prebuiltHtml: prebuiltHtml || undefined,
                   },
                 },
                 parentOrigin,
@@ -580,6 +564,7 @@ export function PublishButton() {
             updateGameId: editingGame?.id,
             files: publishFiles,
             assets: assetPayloads,
+            prebuiltHtml: prebuiltHtml || undefined,
           }),
         });
         const data = (await res.json()) as { success?: boolean; status?: string; error?: string; htmlUrl?: string };

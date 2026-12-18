@@ -24,6 +24,8 @@ const publishInputSchema = z.object({
       'Published binary assets exceed the 24 MB total transfer budget.',
     ),
   files: z.record(z.unknown()).default({}),
+  /** Final self-contained HTML built by Studio; stored as-is when present. */
+  prebuiltHtml: z.string().max(60_000_000).optional(),
   creatorName: z.string().trim().max(100).optional(),
   creatorId: z.string().trim().max(100).optional(),
 });
@@ -183,7 +185,7 @@ export async function onRequest(context: any): Promise<Response> {
       JSON.stringify(Object.entries(cleanFiles).map(([path, value]) => ({ path, chars: value.length }))),
     );
 
-    let htmlContent = inlineProjectFiles(cleanFiles, title);
+    let htmlContent = input.prebuiltHtml?.trim() ? input.prebuiltHtml : inlineProjectFiles(cleanFiles, title);
 
     const skippedAssets: string[] = [];
     if (input.assets && Object.keys(input.assets).length > 0) {

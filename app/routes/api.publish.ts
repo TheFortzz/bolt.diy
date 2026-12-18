@@ -35,6 +35,8 @@ const publishInputSchema = z.object({
       'Published binary assets exceed the 24 MB total transfer budget.',
     ),
   files: z.record(z.unknown()).default({}),
+  /** Final self-contained HTML built by Studio; stored as-is when present. */
+  prebuiltHtml: z.string().max(60_000_000).optional(),
   creatorName: z.string().trim().max(100).optional(),
   creatorId: z.string().trim().max(100).optional(),
 });
@@ -239,7 +241,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       ),
     );
 
-    let htmlContent = inlineProjectFiles(cleanFiles, title);
+    let htmlContent = input.prebuiltHtml?.trim() ? input.prebuiltHtml : inlineProjectFiles(cleanFiles, title);
 
     /*
      * Inline binary assets. Binary files are not project source and never
