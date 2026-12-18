@@ -603,8 +603,8 @@ export function StudioStartHubStyles() {
 .studio-start-card {
   position: relative; overflow: hidden; cursor: pointer; padding: 0; line-height: 0;
   aspect-ratio: 5 / 4; border-radius: 0;
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  border-top: 2.5px solid #ffffff;
+  border: 2px solid #ff9a3c;
+  border-top: 2.5px solid #ffb37a;
   border-bottom: 2px solid rgba(0, 0, 0, 0.45);
   background: #0a1230;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
@@ -616,13 +616,13 @@ export function StudioStartHubStyles() {
 }
 .studio-start-card:hover {
   transform: translateY(-3px) scale(1.02);
-  border-color: #ffffff;
+  border-color: #ffb37a;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.35),
     0 0 22px rgba(168, 85, 247, 0.55), 0 0 34px rgba(89, 169, 255, 0.35);
 }
 .studio-start-card:hover img { transform: scale(1.05); filter: brightness(1.08); }
 .studio-start-card:active { transform: translateY(1px) scale(0.99); }
-.studio-start-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+.studio-start-card:focus-visible { outline: 3px solid #ff9a3c; outline-offset: 3px; }
 
 .studio-build-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .studio-build-wrap__back {
