@@ -2,6 +2,7 @@ import { cleanWorkDirRelativePath } from '~/utils/diff';
 import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/generated-assets';
 import { buildGeneratedAssetRuntimeScript } from '~/lib/runtime/generated-asset-runtime';
 import { looksLikeEsm, probeHtmlInlineScripts, probeModuleSyntax } from '~/lib/runtime/js-syntax';
+import { fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 
 /*
  * Port ranges served by the Studio's own embedded static servers. The ranges
@@ -2312,6 +2313,11 @@ export function buildFallbackHtml(
     }
   }
 
+  fortzDiag('preview:fallback-start', {
+    files: summarizeFortzFiles(files),
+    assetPaths: Object.keys(imageAssets),
+  });
+
   // Strip markdown code fences if wrapped by the model
   let cleanContent = htmlContent.trim();
   cleanContent = cleanContent
@@ -2746,5 +2752,17 @@ export function buildFallbackHtml(
    * (Puter strip, unpkg->jsDelivr, three import map, storage shim, audio
    * unlock) so the Studio preview runs exactly like thefortz.me copy.
    */
-  return inlineGeneratedAssetUrls(normalizeStudioGameHtml(bundled), liveAssets);
+  const finalHtml = inlineGeneratedAssetUrls(normalizeStudioGameHtml(bundled), liveAssets);
+
+  fortzDiag('preview:fallback-result', {
+    htmlChars: finalHtml.length,
+    inlinedFiles: [...inlinedFiles],
+    strippedRefs,
+    syntaxIssues,
+    inlinedAssets: Object.keys(liveAssets),
+    scriptsInjected: dependencyScripts.length,
+    entryScriptsInjected: entryScripts.length,
+  });
+
+  return finalHtml;
 }

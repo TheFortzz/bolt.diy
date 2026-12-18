@@ -46,6 +46,7 @@ import { executionPolicy } from '~/lib/harness/execution-policy';
 import { harnessIsBusy, harnessState, transitionHarness } from '~/lib/stores/harness';
 import { runClineAgent } from '~/lib/runtime/cline-bridge';
 import { isEnvironmentFatalRuntimeError } from '~/lib/runtime/build-retry-guards';
+import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 
 const toastAnimation = cssTransition({
   enter: 'animated fadeInRight',
@@ -163,6 +164,15 @@ export const ChatImpl = memo(
         const game = event.data.game;
         if (!game || typeof game.id !== 'string' || !game.files || typeof game.files !== 'object') return;
 
+        fortzDiag('upload:received-from-site', {
+          id: game.id,
+          freshUpload: event.data.freshUpload === true,
+          title: game.title,
+          genre: game.genre,
+          origin: event.origin,
+          files: summarizeFortzFiles(game.files),
+        });
+
         void (async () => {
           try {
             const mimeByExtension: Record<string, string> = {
@@ -199,6 +209,12 @@ export const ChatImpl = memo(
               throw new Error("The game's HTML entry file could not be found.");
             }
 
+            fortzDiag('upload:decoded-for-studio', {
+              fileCount: files.length,
+              files: summarizeFortzFiles(files),
+              analysis: analyzeFortzProjectFiles(files),
+            });
+
             /*
              * Only a game the user explicitly opened from their PUBLISHED
              * library is an "editing" target (publish then updates it).
@@ -219,11 +235,20 @@ export const ChatImpl = memo(
             }
             window.dispatchEvent(new Event('thefortz-studio-editing-changed'));
             await workbenchStore.importHtml5Game(files);
+            fortzDiag('upload:imported-into-studio', {
+              id: game.id,
+              freshUpload: isFreshUpload,
+              files: summarizeFortzFiles(files),
+            });
             toast.success(`Loaded “${String(game.title || 'game')}” into the Studio editor.`);
             if (window.parent && window.parent !== window) {
               window.parent.postMessage({ type: 'thefortz-studio-game-loaded', ok: true }, '*');
             }
           } catch (error) {
+            fortzDiag('upload:failed', {
+              id: game?.id,
+              message: error instanceof Error ? error.message : String(error),
+            });
             toast.error(error instanceof Error ? error.message : 'Could not load the game into Studio.');
             if (window.parent && window.parent !== window) {
               window.parent.postMessage({ type: 'thefortz-studio-game-loaded', ok: false }, '*');

@@ -5,6 +5,7 @@ import { prepareHtml5GameImport, type Html5GameImport } from '~/lib/runtime/html
 import { harnessIsBusy, harnessState } from '~/lib/stores/harness';
 import { validationState } from '~/lib/runtime/build-validator';
 import { workbenchStore } from '~/lib/stores/workbench';
+import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 
 interface GameImportModalProps {
   open: boolean;
@@ -38,9 +39,24 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
 
     setValidating(true);
 
+    fortzDiag('upload:modal-picked', {
+      picked: files.map((file) => ({
+        name: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+        size: file.size,
+        type: file.type,
+      })),
+    });
+
     try {
-      setSelection(await prepareHtml5GameImport(files));
+      const prepared = await prepareHtml5GameImport(files);
+      setSelection(prepared);
+      fortzDiag('upload:modal-prepared', {
+        entryPoint: prepared.entryPoint,
+        totalBytes: prepared.totalBytes,
+        analysis: analyzeFortzProjectFiles(prepared.files),
+      });
     } catch (error) {
+      fortzDiag('upload:modal-failed', { message: (error as Error).message || String(error) });
       setValidationError((error as Error).message || 'This upload is not a supported HTML5 game.');
     } finally {
       setValidating(false);
@@ -53,6 +69,11 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
     if (!selection || importing || buildBusy) return;
 
     setImporting(true);
+
+    fortzDiag('upload:modal-import-start', {
+      fileCount: selection.files.length,
+      files: summarizeFortzFiles(selection.files),
+    });
 
     try {
       await workbenchStore.importHtml5Game(selection.files);

@@ -30,6 +30,7 @@ import { formatWorkspaceSource } from '~/lib/runtime/source-format';
 import { repairImportedGameSource } from '~/lib/runtime/source-splice-repair';
 import type { Html5GameFile } from '~/lib/runtime/html5-game-import';
 import { generatedAssets } from '~/lib/stores/generated-assets';
+import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 
 export interface ArtifactState {
   id: string;
@@ -873,6 +874,12 @@ listenOn(0);
 
     const wc = await getWebContainer();
     const snapshot: Record<string, Uint8Array> = {};
+    const repairedByImport: Array<{ path: string; beforeChars: number; afterChars: number }> = [];
+
+    fortzDiag('import:start', {
+      files: summarizeFortzFiles(files),
+      analysis: analyzeFortzProjectFiles(files),
+    });
 
     for (const file of files) {
       const path = cleanWorkDirRelativePath(file.path);
@@ -896,6 +903,7 @@ listenOn(0);
           const text = new TextDecoder().decode(bytes);
           const repaired = repairImportedGameSource(path, text);
           if (repaired !== text) {
+            repairedByImport.push({ path, beforeChars: text.length, afterChars: repaired.length });
             bytes = new TextEncoder().encode(repaired) as Uint8Array;
           }
         } catch {
@@ -906,6 +914,12 @@ listenOn(0);
       await wc.fs.writeFile(path, bytes);
       snapshot[path] = bytes;
     }
+
+    fortzDiag('import:files-written', {
+      repairedByImport,
+      files: summarizeFortzFiles(snapshot),
+      analysis: analyzeFortzProjectFiles(snapshot),
+    });
 
     this.#filesStore.replaceFromCheckpoint(snapshot);
     this.setDocuments(this.files.get());
@@ -925,6 +939,12 @@ listenOn(0);
     }
 
     const previewReady = await this.waitForPreviewReady(15_000);
+
+    fortzDiag('import:preview-ready', {
+      previewReady,
+      previews: this.previews.get().map((preview) => ({ port: preview.port, ready: preview.ready, baseUrl: preview.baseUrl })),
+      storedFiles: summarizeFortzFiles(this.files.get()),
+    });
 
     if (!previewReady) {
       // Never fail a valid upload on a slow server: the files are already in

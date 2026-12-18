@@ -228,6 +228,13 @@ export async function action({ context, request }: ActionFunctionArgs) {
       thumbnail = new File([bytes], `thumbnail.${match[1].split('/')[1]}`, { type: match[1] });
     }
 
+    console.log(
+      '[FortzDiagServer] publish:files',
+      JSON.stringify(
+        Object.entries(cleanFiles).map(([path, value]) => ({ path, chars: value.length })),
+      ),
+    );
+
     let htmlContent = inlineProjectFiles(cleanFiles, title);
 
     /*
@@ -282,6 +289,16 @@ export async function action({ context, request }: ActionFunctionArgs) {
         );
       }
     }
+
+    console.log(
+      '[FortzDiagServer] publish:built-html',
+      JSON.stringify({
+        htmlChars: htmlContent.length,
+        unresolvedRefs: (htmlContent.match(/fortz-stripped-unresolved/g) || []).length,
+        inlinedAssets: input.assets ? Object.keys(input.assets).length : 0,
+        hasMathUtils: htmlContent.includes('MathUtils') || htmlContent.includes('mathUtils'),
+      }),
+    );
 
     const cleanId = `pub_${Date.now()}`;
     const endpoint = env?.APPWRITE_ENDPOINT || process.env.APPWRITE_ENDPOINT || DEFAULT_ENDPOINT;

@@ -174,6 +174,11 @@ export async function onRequest(context: any): Promise<Response> {
       thumbnail = new File([bytes], `thumbnail.${match[1].split('/')[1]}`, { type: match[1] });
     }
 
+    console.log(
+      '[FortzDiagServer] games-publish:files',
+      JSON.stringify(Object.entries(cleanFiles).map(([path, value]) => ({ path, chars: value.length }))),
+    );
+
     let htmlContent = inlineProjectFiles(cleanFiles, title);
 
     const skippedAssets: string[] = [];
@@ -205,6 +210,15 @@ export async function onRequest(context: any): Promise<Response> {
         );
       }
     }
+
+    console.log(
+      '[FortzDiagServer] games-publish:built-html',
+      JSON.stringify({
+        htmlChars: htmlContent.length,
+        unresolvedRefs: (htmlContent.match(/fortz-stripped-unresolved/g) || []).length,
+        inlinedAssets: input.assets ? Object.keys(input.assets).length : 0,
+      }),
+    );
 
     const cleanId = `pub_${Date.now()}`;
     const endpoint = env?.APPWRITE_ENDPOINT || process.env.APPWRITE_ENDPOINT || DEFAULT_ENDPOINT;

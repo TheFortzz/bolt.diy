@@ -5,6 +5,7 @@ import { generatedAssets } from '~/lib/stores/generated-assets';
 import { bytesToDataUrl } from '~/lib/runtime/html5-game-import';
 import { getWebContainer } from '~/lib/webcontainer';
 import { toast } from 'react-toastify';
+import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 
 /**
  * Only genres that have artwork in https://thefortz.me/newcatagories — the
@@ -423,6 +424,20 @@ export function PublishButton() {
         }
       }
 
+      fortzDiag('publish:payload-ready', {
+        mode: window.parent !== window ? 'site-bridge' : 'direct-api',
+        editingGameId: editingGame?.id || null,
+        title: finalTitle,
+        genre: finalGenre,
+        files: summarizeFortzFiles(projectFiles),
+        assets: Object.entries(assetPayloads).map(([path, dataUrl]) => ({
+          path,
+          dataUrlChars: dataUrl.length,
+          bytes: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
+        })),
+        analysis: analyzeFortzProjectFiles(projectFiles, Object.keys(assetPayloads)),
+      });
+
       if (window.parent !== window) {
         let parentOrigin = '';
 
@@ -439,7 +454,7 @@ export function PublishButton() {
         setPublishProgress('Checking the connection to thefortz.me…');
         await waitForFortzParent(parentOrigin);
 
-        await retryTransientPublish(
+        const parentResult = await retryTransientPublish(
           () =>
             new Promise<string>((resolve, reject) => {
               const requestId = crypto.randomUUID();
@@ -502,6 +517,7 @@ export function PublishButton() {
             }),
           setPublishProgress,
         );
+        fortzDiag('publish:site-bridge-result', { result: parentResult });
       } else {
         setPublishProgress('Uploading the cover and game files…');
 
@@ -518,7 +534,8 @@ export function PublishButton() {
             assets: assetPayloads,
           }),
         });
-        const data = (await res.json()) as { success?: boolean; status?: string; error?: string };
+        const data = (await res.json()) as { success?: boolean; status?: string; error?: string; htmlUrl?: string };
+        fortzDiag('publish:direct-api-response', { status: res.status, data });
 
         if (!res.ok || !data.success) {
           throw new Error(data.error || 'The publish service did not confirm the game was saved.');
@@ -537,6 +554,7 @@ export function PublishButton() {
         : `"${finalTitle}" was submitted for approval. It will appear in Games after review.`);
       setIsOpen(false);
     } catch (err: any) {
+      fortzDiag('publish:failed', { message: err?.message || String(err) });
       toast.error('Publish failed: ' + (err?.message || 'Unknown error'));
     } finally {
       setIsExporting(false);
