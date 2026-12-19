@@ -61,15 +61,44 @@ type Props = {
   buildComposer?: React.ReactNode;
 };
 
-function requireAuth(): boolean {
-  const current = authStore.get();
-  if (current.user) return true;
+function isEmbeddedInSite(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.parent) && window.parent !== window;
+}
+
+function hasAuthUser(): boolean {
+  return Boolean(authStore.get().user);
+}
+
+async function requireAuth(): Promise<boolean> {
+  if (hasAuthUser()) return true;
+
+  /*
+   * thefortz.me sends the signed-in user right after this iframe loads. Wait
+   * for that first sync so the first click on Upload or Build here does not
+   * fail while the auth message is still on its way.
+   */
+  if (isEmbeddedInSite()) {
+    try {
+      window.parent.postMessage({ type: 'thefortz-auth-request' }, '*');
+    } catch {}
+
+    const deadline = Date.now() + 2000;
+
+    while (Date.now() < deadline && !hasAuthUser()) {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
+
+    if (hasAuthUser()) return true;
+  }
+
   toast.info('Sign in on thefortz.me to continue.');
-  if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+
+  if (isEmbeddedInSite()) {
     window.parent.postMessage({ type: 'thefortz-open-login' }, '*');
   } else {
     isAuthModalOpen.set(true);
   }
+
   return false;
 }
 
@@ -483,8 +512,9 @@ export function StudioStartHub({
           aria-label="Upload game"
           title="Upload game"
           onClick={() => {
-            if (!requireAuth()) return;
-            onUpload();
+            void requireAuth().then((ok) => {
+              if (ok) onUpload();
+            });
           }}
         >
           <img
@@ -504,8 +534,9 @@ export function StudioStartHub({
           aria-label="Build here"
           title="Build here"
           onClick={() => {
-            if (!requireAuth()) return;
-            onModeChange('build');
+            void requireAuth().then((ok) => {
+              if (ok) onModeChange('build');
+            });
           }}
         >
           <img

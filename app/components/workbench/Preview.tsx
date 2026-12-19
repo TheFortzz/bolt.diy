@@ -96,6 +96,11 @@ export const Preview = memo(({ isStreaming = false }: { isStreaming?: boolean })
 
       let restoredBytes = 0;
 
+      // Batch the store update: each setKey rebuilds the full inlined fallback
+      // HTML, so writing one asset at a time rebuilt a 16 MB string per image
+      // and froze the tab right after an upload.
+      const restoredAssets: Record<string, { id: string; path: string; byteLength: number; dataUrl: string }> = {};
+
       for (const [rawPath] of missing.slice(0, maxFiles)) {
         try {
           const path = cleanWorkDirRelativePath(rawPath);
@@ -140,21 +145,47 @@ export const Preview = memo(({ isStreaming = false }: { isStreaming?: boolean })
           for (let offset = 0; offset < bytes.length; offset += 32768) {
             binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
           }
-          generatedAssets.setKey(path, {
+          restoredAssets[path] = {
             id: path,
             path,
             byteLength: bytes.length,
             dataUrl: `data:${mime};base64,${btoa(binary)}`,
-          });
+          };
         } catch {
           // Leave missing images unresolved so the runtime probe reports them.
         }
       }
+
+      if (!cancelled && Object.keys(restoredAssets).length > 0) {
+        generatedAssets.set({ ...generatedAssets.get(), ...restoredAssets });
+      }
     };
-    void restore();
+
+    let restoreTimer: number | undefined;
+
+    const startRestore = () => {
+      // Imported games are served by the static preview server. Give that
+      // server a moment to report ready so we skip rebuilding a huge inlined
+      // fallback page only to throw it away.
+      if (isImportedHtml5Game && workbenchStore.previews.get().some((preview) => preview.ready)) {
+        return;
+      }
+
+      void restore();
+    };
+
+    if (isImportedHtml5Game) {
+      restoreTimer = window.setTimeout(startRestore, 1200);
+    } else {
+      void restore();
+    }
 
     return () => {
       cancelled = true;
+
+      if (restoreTimer !== undefined) {
+        window.clearTimeout(restoreTimer);
+      }
     };
   }, [files, isImportedHtml5Game, activePreview, previews]);
 

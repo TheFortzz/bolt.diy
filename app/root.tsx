@@ -85,6 +85,13 @@ const inlineThemeCode = stripIndents`
 export const Head = createHead(() => (
   <>
     <meta charSet="utf-8" />
+    {/*
+     * Keep browsers and translation tools from editing the server-rendered
+     * DOM before React hydrates. Translated text nodes caused React #418/#425
+     * hydration errors and forced a full client re-render on first load.
+     */}
+    <meta name="google" content="notranslate" />
+    <meta name="robots" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <Meta />
     <Links />

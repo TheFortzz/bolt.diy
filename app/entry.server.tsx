@@ -31,7 +31,7 @@ export default async function handleRequest(
       controller.enqueue(
         new Uint8Array(
           new TextEncoder().encode(
-            `<!DOCTYPE html><html lang="en" data-theme="${themeStore.value}"><head>${head}</head><body><div id="root" class="w-full h-full">`,
+            `<!DOCTYPE html><html lang="en" translate="no" class="notranslate" data-theme="${themeStore.value}"><head>${head}</head><body><div id="root" class="w-full h-full notranslate" translate="no">`,
           ),
         ),
       );
