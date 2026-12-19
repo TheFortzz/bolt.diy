@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import { workbenchStore } from '~/lib/stores/workbench';
 import { generatedAssets, type GeneratedAsset } from '~/lib/stores/generated-assets';
@@ -306,6 +307,16 @@ const STEP_META: Array<{ id: PublishStep; label: string; hint: string }> = [
   { id: 'cover', label: 'Cover', hint: 'Card image' },
   { id: 'video', label: 'Video', hint: 'Gameplay preview' },
 ];
+
+/*
+ * Inline styles beat the Tailwind reset, whose button rules set
+ * `background-image: none` after the UnoCSS utilities and turn gradient
+ * buttons into invisible white-on-white native buttons.
+ */
+const PRIMARY_BUTTON_STYLE: React.CSSProperties = {
+  background: 'linear-gradient(90deg, #0ea5e9 0%, #8b5cf6 52%, #f97316 100%)',
+  color: '#ffffff',
+};
 
 export function PublishButton() {
   const [isOpen, setIsOpen] = useState(false);
@@ -1036,9 +1047,11 @@ export function PublishButton() {
         <span>{editingGame ? 'UPDATE' : 'PUBLISH'}</span>
       </button>
 
-      {isOpen && (
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-5 bg-[#04051a]/85 backdrop-blur-md"
+          className="fixed inset-0 z-[1000000] flex items-center justify-center p-2.5 sm:p-5 bg-[#04051a]/85 backdrop-blur-md"
           onClick={closePublishBox}
         >
           <div
@@ -1103,6 +1116,14 @@ export function PublishButton() {
                               ? 'border-sky-400/30 bg-sky-500/10 hover:border-sky-300/60'
                               : 'border-white/10 bg-white/[0.03] hover:border-white/25'
                         }`}
+                        style={
+                          active
+                            ? {
+                                background:
+                                  'linear-gradient(90deg, rgba(59,130,246,0.30), rgba(139,92,246,0.25), rgba(249,115,22,0.20))',
+                              }
+                            : undefined
+                        }
                       >
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black ${
@@ -1186,6 +1207,7 @@ export function PublishButton() {
                         type="button"
                         onClick={() => void sharePublishedGame()}
                         className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/20 bg-gradient-to-r from-sky-500 via-violet-500 to-orange-500 px-4 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-[0_10px_28px_rgba(139,92,246,0.35)] transition-all hover:brightness-110"
+                        style={PRIMARY_BUTTON_STYLE}
                       >
                         <span aria-hidden="true" className="i-ph:share-network text-lg" />
                         Share game
@@ -1361,6 +1383,7 @@ export function PublishButton() {
                           onClick={() => setPublishStep('cover')}
                           disabled={isExporting || !title.trim() || !hasFiles}
                           className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-sky-500 via-violet-500 to-orange-500 px-4 py-3.5 text-xs font-black uppercase tracking-wider text-white shadow-[0_10px_28px_rgba(99,102,241,0.3)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                          style={PRIMARY_BUTTON_STYLE}
                         >
                           <span>Continue · Cover image</span>
                           <span aria-hidden="true">→</span>
@@ -1515,6 +1538,7 @@ export function PublishButton() {
                           onClick={() => setPublishStep('video')}
                           disabled={isExporting || (!editingGame && (coverStatus !== 'ready' || !previewThumb)) || !hasFiles}
                           className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-sky-500 via-violet-500 to-orange-500 px-4 py-3.5 text-xs font-black uppercase tracking-wider text-white shadow-[0_10px_28px_rgba(99,102,241,0.3)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                          style={PRIMARY_BUTTON_STYLE}
                         >
                           <span>Continue · Video preview</span>
                           <span aria-hidden="true">→</span>
@@ -1694,6 +1718,7 @@ export function PublishButton() {
                             !hasFiles
                           }
                           className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/20 bg-gradient-to-r from-sky-500 via-violet-500 to-orange-500 px-4 py-4 text-sm font-black uppercase tracking-wider text-white shadow-[0_12px_34px_rgba(99,102,241,0.35)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                          style={PRIMARY_BUTTON_STYLE}
                         >
                           <span aria-hidden="true" className={isExporting ? 'i-svg-spinners:90-ring-with-bg' : 'i-ph:rocket-launch'} />
                           <span>
@@ -1754,7 +1779,8 @@ export function PublishButton() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
