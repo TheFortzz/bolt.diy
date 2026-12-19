@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import { workbenchStore } from '~/lib/stores/workbench';
 import { generatedAssets } from '~/lib/stores/generated-assets';
@@ -628,63 +629,114 @@ export function PublishButton() {
         </button>
       </div>
 
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
-          onClick={() => {
-            if (!isExporting) {
-              setIsOpen(false);
-            }
-          }}
-        >
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full max-w-lg rounded-2xl border border-sky-400/50 bg-gradient-to-br from-[#123b72] via-[#102746] to-[#0b1730] p-7 text-white relative shadow-[0_24px_90px_rgba(4,13,32,0.72)] font-['Outfit',sans-serif]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto bg-[#04081a]/85 p-3 backdrop-blur-md sm:items-center sm:p-5"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !isExporting) {
+                setIsOpen(false);
+              }
+            }}
           >
-            <div className="flex items-center justify-between border-b border-sky-300/25 pb-4 mb-5">
-              <div className="flex items-center gap-2">
-                <span aria-hidden="true" className="i-ph:game-controller text-2xl text-sky-300" />
-                <h3 className="font-extrabold text-lg tracking-wider uppercase text-sky-100 font-['Syne',sans-serif]">
-                  {editingGame ? 'Update Game' : 'Publish Game'}
-                </h3>
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="publish-game-title"
+              className="my-auto w-full max-w-[34rem] overflow-hidden border border-white/15 bg-[#0e1830] text-white shadow-[0_40px_120px_rgba(0,0,0,.7)] font-['Outfit',sans-serif]"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start gap-4 border-b border-white/10 bg-[#0a1329] px-5 py-5 sm:px-6">
+                <div className="grid h-14 w-14 shrink-0 place-items-center bg-[linear-gradient(150deg,#ff9d45,#ee550f)]">
+                  <span aria-hidden="true" className="i-ph:rocket-launch-bold text-2xl text-white" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1 text-[11px] font-black uppercase tracking-[.24em] text-[#ffb37a]">
+                    TheFortz Studio · Publish
+                  </div>
+                  <h2 id="publish-game-title" className="text-2xl font-black leading-tight tracking-tight text-white">
+                    {editingGame ? 'Update your game' : 'Publish your game'}
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-6 text-[#b9c8e8]">
+                    {editingGame
+                      ? 'Your changes replace the live listing. The review status stays the same.'
+                      : 'Add a name, genre, and cover. Your game goes live after review.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  disabled={isExporting}
+                  aria-label="Close publish dialog"
+                  className="grid h-9 w-9 shrink-0 place-items-center border border-white/15 bg-white/5 text-[#b9c8e8] transition hover:border-white/30 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                >
+                  <span aria-hidden="true" className="i-ph:x-bold text-lg" />
+                </button>
               </div>
-              <button
-                onClick={() => setIsOpen(false)}
-                disabled={isExporting}
-                className="text-white/70 hover:text-white px-2 py-1 text-sm rounded-none border border-transparent hover:border-white/20 transition-all cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
 
-            <div className="mb-4 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-sky-100/65">
-              <span className={publishStep === 'details' ? 'text-sky-300' : ''}>1 · Game details</span>
-              <span className="text-white/25">—</span>
-              <span className={publishStep === 'cover' ? 'text-sky-300' : ''}>2 · Cover art</span>
-            </div>
+              <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0c1528] px-5 py-3 sm:px-6">
+                {publishStep === 'details' ? (
+                  <>
+                    <span className="flex items-center gap-2 bg-[#ff7a1a]/15 px-2.5 py-1.5 text-[11px] font-black uppercase tracking-[.14em] text-[#ffb37a]">
+                      <span className="grid h-5 w-5 place-items-center bg-[#ff7a1a] text-[11px] text-white">1</span>
+                      Game details
+                    </span>
+                    <span className="h-px w-5 bg-white/15" aria-hidden="true" />
+                    <span className="flex items-center gap-2 px-1 py-1.5 text-[11px] font-bold uppercase tracking-[.14em] text-[#7f93b8]">
+                      <span className="grid h-5 w-5 place-items-center border border-white/20 text-[11px]">2</span>
+                      Cover art
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPublishStep('details')}
+                      disabled={isExporting}
+                      className="flex items-center gap-2 px-1 py-1.5 text-[11px] font-bold uppercase tracking-[.14em] text-[#9fb3d8] transition-colors hover:text-white disabled:opacity-50"
+                    >
+                      <span className="i-ph:arrow-left-bold" aria-hidden="true" />
+                      1 · Game details
+                    </button>
+                    <span className="h-px w-5 bg-white/15" aria-hidden="true" />
+                    <span className="flex items-center gap-2 bg-[#ff7a1a]/15 px-2.5 py-1.5 text-[11px] font-black uppercase tracking-[.14em] text-[#ffb37a]">
+                      <span className="grid h-5 w-5 place-items-center bg-[#ff7a1a] text-[11px] text-white">2</span>
+                      Cover art
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="max-h-[calc(100dvh-14rem)] overflow-y-auto px-5 py-5 sm:px-6">
 
             {publishStep === 'details' ? (
               <div className="flex flex-col gap-4">
                 <div>
-                  <label className="text-[11px] font-bold text-sky-100/80 uppercase tracking-wide mb-1 block">
-                    Game name <span className="text-sky-300">*</span>
+                  <label
+                    htmlFor="publish-game-name"
+                    className="mb-1.5 block text-[11px] font-bold uppercase tracking-[.14em] text-[#9fb3d8]"
+                  >
+                    Game name <span className="text-[#ff9a3c]">*</span>
                   </label>
                   <input
+                    id="publish-game-name"
                     type="text"
                     placeholder="e.g. Cyber Runner"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     maxLength={100}
-                    className="w-full p-2.5 bg-[#0b1c35] border border-sky-300/30 focus:border-sky-300 focus:outline-none rounded-lg text-white text-sm"
+                    className="w-full border border-white/12 bg-[#0a1329] px-3.5 py-2.5 text-sm text-white placeholder-[#6f82a8] transition-colors focus:border-[#ff9a3c] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <label className="text-[11px] font-bold text-sky-100/80 uppercase tracking-wide">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[.14em] text-[#9fb3d8]">
                       Genres · choose up to 5
-                    </label>
-                    <span className="text-[10px] font-extrabold text-sky-200/70">{genres.length}/5</span>
+                    </span>
+                    <span className="text-[10px] font-extrabold text-[#ffb37a]">{genres.length}/5</span>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {STUDIO_GENRES.map((item) => {
@@ -706,11 +758,10 @@ export function PublishButton() {
                               return previous.length < 5 ? [...previous, item.id] : previous;
                             });
                           }}
-                          className="relative flex h-[62px] flex-col items-center justify-center gap-0.5 rounded-lg border p-1 transition-all"
+                          className="relative flex h-[66px] flex-col items-center justify-center gap-1 border p-1 transition-colors hover:bg-[#111d3a]"
                           style={{
-                            borderColor: active ? item.color : 'rgba(125,211,252,0.2)',
-                            background: active ? `${item.color}33` : 'rgba(11,28,53,0.8)',
-                            boxShadow: active ? `0 0 12px ${item.color}55` : 'none',
+                            borderColor: active ? item.color : 'rgba(255,255,255,0.12)',
+                            background: active ? `${item.color}30` : '#0a1329',
                             opacity: atLimit ? 0.4 : 1,
                             cursor: atLimit ? 'not-allowed' : 'pointer',
                           }}
@@ -721,11 +772,14 @@ export function PublishButton() {
                             className="h-8 w-8 object-contain"
                             loading="lazy"
                           />
-                          <span className="max-w-full truncate text-[8px] font-extrabold uppercase tracking-wide text-sky-50/80">
+                          <span className="max-w-full truncate text-[9px] font-extrabold uppercase tracking-wide text-[#dbe6ff]">
                             {item.label}
                           </span>
                           {active && (
-                            <span className="absolute right-1 top-1 text-[9px] font-black" style={{ color: item.color }}>
+                            <span
+                              className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center bg-[#0a1329] text-[9px] font-black"
+                              style={{ color: item.color }}
+                            >
                               ✓
                             </span>
                           )}
@@ -736,42 +790,57 @@ export function PublishButton() {
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-sky-100/80 uppercase tracking-wide mb-1 block">
+                  <label
+                    htmlFor="publish-game-description"
+                    className="mb-1.5 block text-[11px] font-bold uppercase tracking-[.14em] text-[#9fb3d8]"
+                  >
                     Description (optional)
                   </label>
                   <textarea
+                    id="publish-game-description"
                     placeholder="Tell players about your game..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     maxLength={1200}
-                    className="w-full p-2.5 bg-[#0b1c35] border border-sky-300/30 focus:border-sky-300 focus:outline-none rounded-lg text-white text-sm"
+                    className="w-full resize-y border border-white/12 bg-[#0a1329] px-3.5 py-2.5 text-sm text-white placeholder-[#6f82a8] transition-colors focus:border-[#ff9a3c] focus:outline-none"
                     rows={2}
                   />
                 </div>
 
-                <div className="mt-1 flex flex-col items-stretch gap-2">
-                  <span className="text-[10px] text-sky-100/55">
-                    {editingGame ? 'Keep the current cover, or upload a replacement.' : 'Upload a PNG, JPG, or WebP cover image. A cover upload is required to publish.'}
+                {!hasFiles && (
+                  <div className="border border-[#ff7a1a]/40 bg-[#ff7a1a]/10 px-4 py-3 text-xs font-semibold leading-5 text-[#ffd0a8]">
+                    Add a game to this workspace before publishing.
+                  </div>
+                )}
+                <div className="mt-1 flex flex-col gap-2">
+                  <span className="text-[11px] font-semibold leading-5 text-[#8ea2c8]">
+                    {editingGame
+                      ? 'Keep the current cover, or upload a replacement.'
+                      : 'Upload a PNG, JPG, or WebP cover image. A cover upload is required to publish.'}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setPublishStep('cover')}
                     disabled={isExporting || !title.trim() || !hasFiles}
-                    className="w-full flex items-center justify-center gap-2 rounded-lg border border-sky-200/60 bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-white transition-colors hover:from-blue-500 hover:to-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex w-full items-center justify-center gap-2 border border-blue-200/70 px-4 py-3 text-sm font-black uppercase tracking-wider transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{
+                      background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                      color: '#ffffff',
+                    }}
                   >
                     <span>Continue · Upload cover</span>
-                    <span aria-hidden="true">→</span>
+                    <span aria-hidden="true" className="i-ph:arrow-right-bold" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => void handleExportZip()}
                     disabled={isExporting || !hasFiles}
-                    className="self-end rounded-lg border border-sky-300/25 bg-[#12315b]/80 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-100/75 transition-colors hover:bg-[#19447a] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex w-full items-center justify-center gap-2 border border-white/12 bg-white/5 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[#b9c8e8] transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
+                    <span aria-hidden="true" className="i-ph:file-zip" />
                     Export ZIP backup
                   </button>
                 </div>
-                {!hasFiles && (
-                  <div className="text-[11px] text-sky-200/70">Add a game to this workspace before publishing.</div>
-                )}
               </div>
             ) : (
               <div className="flex flex-col gap-4">
@@ -781,7 +850,9 @@ export function PublishButton() {
                   aria-label={previewThumb ? 'Replace game cover image' : 'Upload game cover image'}
                   aria-disabled={isExporting}
                   onClick={() => {
-                    if (!isExporting) coverUploadRef.current?.click();
+                    if (!isExporting) {
+                      coverUploadRef.current?.click();
+                    }
                   }}
                   onKeyDown={(event) => {
                     if (!isExporting && (event.key === 'Enter' || event.key === ' ')) {
@@ -789,7 +860,7 @@ export function PublishButton() {
                       coverUploadRef.current?.click();
                     }
                   }}
-                  className="group relative flex aspect-video w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-sky-300/50 bg-blue-950/60 shadow-[0_18px_50px_rgba(0,0,0,0.35)] transition-colors hover:border-sky-200 hover:bg-blue-900/60 focus:outline-none focus:ring-2 focus:ring-sky-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="group relative flex aspect-video w-full cursor-pointer items-center justify-center overflow-hidden border border-dashed border-[#ff7a1a]/45 bg-[#0a1329] transition-colors hover:border-[#ff9a3c] hover:bg-[#111d3a] focus:outline-none focus:ring-2 focus:ring-[#ff9a3c] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {previewThumb ? (
                     <img
@@ -801,16 +872,16 @@ export function PublishButton() {
                     <div className="flex flex-col items-center gap-3 px-6 text-center">
                       <span
                         aria-hidden="true"
-                        className="i-ph:upload-simple text-5xl text-sky-200/80 transition-transform group-hover:-translate-y-1"
+                        className="i-ph:upload-simple-bold text-5xl text-[#ffb37a] transition-transform group-hover:-translate-y-1"
                       />
-                      <span className="text-sm font-bold text-white/90">Choose a cover image</span>
-                      <span className="text-[11px] text-sky-100/60">PNG, JPG, or WebP · required</span>
+                      <span className="text-sm font-black text-white">Choose a cover image</span>
+                      <span className="text-[11px] font-semibold text-[#93a7cc]">PNG, JPG, or WebP · required</span>
                     </div>
                   )}
 
                   {previewThumb && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/65 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                      <span aria-hidden="true" className="i-ph:upload-simple text-4xl text-sky-200" />
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#04081a]/70 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                      <span aria-hidden="true" className="i-ph:upload-simple-bold text-4xl text-[#ffb37a]" />
                       <span className="text-xs font-bold">Replace cover image</span>
                     </div>
                   )}
@@ -827,27 +898,51 @@ export function PublishButton() {
                   }}
                 />
                 {coverError && (
-                  <div className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
+                  <div className="border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-xs font-semibold leading-relaxed text-amber-100">
                     {coverError}
                   </div>
                 )}
 
-                <button
-                  onClick={executePublish}
-                  disabled={isExporting || (!editingGame && (coverStatus !== 'ready' || !previewThumb)) || !hasFiles}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-sky-100/70 bg-gradient-to-r from-blue-600 via-blue-500 to-sky-400 px-4 py-4 text-sm font-black uppercase tracking-wider text-white shadow-[0_8px_24px_rgba(37,99,235,0.3)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={isExporting ? 'i-svg-spinners:90-ring-with-bg' : 'i-ph:upload-simple'}
-                  />
-                  <span>{isExporting ? (editingGame ? 'Updating game…' : 'Publishing game and cover…') : editingGame ? 'Update game' : 'Publish game'}</span>
-                </button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => setPublishStep('details')}
+                    disabled={isExporting}
+                    className="flex items-center justify-center gap-2 border border-white/15 bg-white/5 px-4 py-3 text-sm font-bold text-white transition-colors hover:border-white/30 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span aria-hidden="true" className="i-ph:arrow-left-bold" />
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void executePublish()}
+                    disabled={isExporting || (!editingGame && (coverStatus !== 'ready' || !previewThumb)) || !hasFiles}
+                    className="flex flex-1 items-center justify-center gap-2 border border-blue-200/70 px-4 py-3 text-sm font-black uppercase tracking-wider transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{
+                      background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                      color: '#ffffff',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={isExporting ? 'i-svg-spinners:90-ring-with-bg' : 'i-ph:upload-simple-bold'}
+                    />
+                    <span>
+                      {isExporting
+                        ? editingGame
+                          ? 'Updating game…'
+                          : 'Publishing game and cover…'
+                        : editingGame
+                          ? 'Update game'
+                          : 'Publish game'}
+                    </span>
+                  </button>
+                </div>
 
                 {isExporting && (
-                  <div className="space-y-2 text-[11px] font-semibold text-sky-100/75" role="status" aria-live="polite">
+                  <div className="space-y-2 text-[11px] font-semibold text-[#dbe6ff]" role="status" aria-live="polite">
                     <div className="flex items-center justify-center gap-2">
-                      <span className="i-svg-spinners:90-ring-with-bg text-sky-200" />
+                      <span className="i-svg-spinners:90-ring-with-bg text-[#ffb37a]" />
                       {publishProgress || 'Publishing your game…'}
                     </div>
                     <div className="fortz-publish-progress-track" aria-hidden="true">
@@ -858,15 +953,21 @@ export function PublishButton() {
               </div>
             )}
 
-            {publishStep === 'details' && (
-              <div className="mt-4 flex items-start gap-1.5 border-t border-sky-200/15 pt-3 text-[11px] leading-normal text-sky-100/75">
-                <span aria-hidden="true" className="i-ph:info text-sky-300" />
-                <span>Your uploaded cover and game files are published together to thefortz.me.</span>
               </div>
-            )}
-          </div>
-        </div>
-      )}
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 bg-[#0a1329] px-5 py-3 text-[11px] font-semibold text-[#8ea2c8] sm:px-6">
+                <span className="flex items-center gap-1.5">
+                  <span className="i-ph:check-bold text-[#4ade80]" aria-hidden="true" /> Cover and files go together
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="i-ph:check-bold text-[#4ade80]" aria-hidden="true" />
+                  {editingGame ? 'Listing stays live' : 'New games go to review'}
+                </span>
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

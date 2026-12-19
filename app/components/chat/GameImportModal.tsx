@@ -257,7 +257,8 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
             type="button"
             onClick={onClose}
             disabled={importing}
-            className="rounded-xl border border-blue-300/55 bg-[#1d4ed8] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#2563eb] disabled:opacity-50"
+            className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:border-white/30 hover:bg-white/10 disabled:opacity-50"
+            style={{ color: '#ffffff' }}
           >
             Cancel
           </button>
