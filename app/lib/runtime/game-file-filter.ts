@@ -24,7 +24,27 @@ const NON_GAME_DIR_SEGMENTS = new Set([
   '.vscode',
 ]);
 
-const NON_GAME_EXTENSION = /\.(?:md|markdown|py|pyc|sh|bat|cmd|ps1|toml)$/i;
+const NON_GAME_EXTENSION = /\.(?:md|markdown|py|pyc|sh|bat|cmd|ps1|toml|blend)$/i;
+
+const BINARY_OR_DATA_EXTENSION =
+  /\.(?:png|jpe?g|webp|gif|ico|avif|bmp|tga|mp3|wav|ogg|m4a|mp4|webm|glb|gltf|fbx|obj|mtl|bin|wasm|woff2?|ttf|otf|ktx2|hdr|exr|basis|svg|txt|csv)$/i;
+
+const CODE_LIKE_EXTENSION = /\.(?:html?|css|m?js|cjs|jsx|json)$/i;
+
+const PUBLISH_ENTRY_CANDIDATES = new Set([
+  'main.js',
+  'game.js',
+  'main.mjs',
+  'game.mjs',
+  'index.js',
+  'app.js',
+  'engine.js',
+  'start.js',
+  'src/main.js',
+  'src/game.js',
+  'src/main.mjs',
+  'src/game.mjs',
+]);
 
 const NON_GAME_BASENAME: RegExp[] = [
   /^readme(?:\..*)?$/i,
@@ -41,6 +61,8 @@ const NON_GAME_BASENAME: RegExp[] = [
   /^(?:vite|webpack|rollup|esbuild|next|nuxt)\.config\.[cm]?[jt]s$/i,
   /^\.(?:gitignore|gitattributes|gitmodules|editorconfig|prettierrc.*|eslintrc.*|npmrc|nvmrc)$/i,
   /^\.DS_Store$/i,
+  /^eslint\.config\.[cm]?[jt]s$/i,
+  /^.*\.config\.[cm]?[jt]s$/i,
 ];
 
 const SCRIPT_FILE = /\.(?:m?js|cjs|jsx)$/i;
@@ -65,6 +87,11 @@ export function isNonGamePath(rawPath: string): boolean {
     return true;
   }
 
+  /* Hidden files and folders are tooling (.static_server*.cjs, .gitignore, etc.). */
+  if (segments.some((segment) => segment.startsWith('.'))) {
+    return true;
+  }
+
   if (NON_GAME_EXTENSION.test(base)) {
     return true;
   }
@@ -83,6 +110,26 @@ export function isValidGameScript(path: string, content: string): boolean {
   }
 
   return !probeModuleSyntax(content, path);
+}
+
+export function isBinaryOrDataAsset(path: string): boolean {
+  return BINARY_OR_DATA_EXTENSION.test(normalizeGameFilePath(path));
+}
+
+function assetReferenceNames(path: string): string[] {
+  const clean = normalizeGameFilePath(path);
+  const names = new Set<string>([clean]);
+
+  if (clean.startsWith('public/')) {
+    names.add(clean.slice('public/'.length));
+  }
+
+  const base = clean.split('/').pop();
+  if (base) {
+    names.add(base);
+  }
+
+  return [...names].filter(Boolean);
 }
 
 function isReferencedByOtherFile(path: string, textFiles: Record<string, string>): boolean {
@@ -200,6 +247,93 @@ export function filterGameFileRecord<T extends Record<string, RecordEntry>>(
     }
 
     kept[path] = entry;
+  }
+
+  return { files: kept as Partial<T>, dropped };
+}
+
+function pathIsReferenced(path: string, lowerCodeText: string): boolean {
+  return assetReferenceNames(path).some((name) => lowerCodeText.includes(name.toLowerCase()));
+}
+
+/**
+ * Publish-only filter: keep game code plus only the data assets that game
+ * code actually uses. Uploaded ZIPs often contain preview videos, art source
+ * files, prompt notes, and build scripts; inlining those made the published
+ * HTML tens of megabytes and Appwrite rejected the upload.
+ */
+export function filterPublishFileRecord<T extends Record<string, RecordEntry>>(
+  files: T,
+  options: { keepPaths?: Iterable<string> } = {},
+): { files: Partial<T>; dropped: string[] } {
+  const baseFiltered = filterGameFileRecord(files);
+  const kept = { ...(baseFiltered.files as Record<string, RecordEntry>) };
+  const dropped = [...baseFiltered.dropped];
+  const keepPaths = new Set(
+    Array.from(options.keepPaths || []).map((path) => normalizeGameFilePath(path)).filter(Boolean),
+  );
+
+  const codeEntries = Object.entries(kept).filter(([rawPath, entry]) => {
+    const path = normalizeGameFilePath(rawPath);
+    if (!path || !CODE_LIKE_EXTENSION.test(path)) {
+      return false;
+    }
+
+    const text = recordTextContent(entry);
+    return text !== undefined;
+  });
+
+  /* Remove unreferenced JS tooling (for example scripts/standalone.js) while
+   * preserving entry files and every script named by another game file. */
+  const jsPaths = Object.keys(kept)
+    .map((rawPath) => normalizeGameFilePath(rawPath))
+    .filter((path) => SCRIPT_FILE.test(path));
+
+  for (const [rawPath, entry] of Object.entries(kept)) {
+    const path = normalizeGameFilePath(rawPath);
+    if (!SCRIPT_FILE.test(path) || PUBLISH_ENTRY_CANDIDATES.has(path)) {
+      continue;
+    }
+
+    const ownContent = codeEntries
+      .filter(([otherRaw]) => normalizeGameFilePath(otherRaw) !== path)
+      .map(([, other]) => (recordTextContent(other) || '').toLowerCase())
+      .join('\n');
+    const looksLikeBuildTooling = /(?:^|\/)(?:scripts?\/)?[^/]*(?:standalone|bundle|build|deploy|pack)[^/]*\.(?:m?js|cjs|jsx)$/i.test(
+      path,
+    );
+
+    if (jsPaths.length > 1 && looksLikeBuildTooling && !pathIsReferenced(path, ownContent)) {
+      delete kept[rawPath];
+      dropped.push(path);
+    }
+  }
+
+  const lowerCodeText = Object.entries(kept)
+    .filter(([rawPath]) => CODE_LIKE_EXTENSION.test(normalizeGameFilePath(rawPath)))
+    .map(([, entry]) => (recordTextContent(entry) || '').toLowerCase())
+    .join('\n');
+
+  /* Keep non-code files only when game code names them or they are explicit
+   * keep-paths (for example Studio-generated assets loaded dynamically). */
+  for (const [rawPath, entry] of Object.entries(kept)) {
+    const path = normalizeGameFilePath(rawPath);
+    if (!path || CODE_LIKE_EXTENSION.test(path) || keepPaths.has(path)) {
+      continue;
+    }
+
+    if (entry && typeof entry === 'object' && entry.type === 'directory') {
+      continue;
+    }
+
+    if (!isBinaryOrDataAsset(path)) {
+      continue;
+    }
+
+    if (!pathIsReferenced(path, lowerCodeText)) {
+      delete kept[rawPath];
+      dropped.push(path);
+    }
   }
 
   return { files: kept as Partial<T>, dropped };

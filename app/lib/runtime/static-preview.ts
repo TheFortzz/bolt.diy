@@ -3,7 +3,7 @@ import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/gene
 import { buildGeneratedAssetRuntimeScript } from '~/lib/runtime/generated-asset-runtime';
 import { looksLikeEsm, probeHtmlInlineScripts, probeModuleSyntax } from '~/lib/runtime/js-syntax';
 import { fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
-import { filterGameFileRecord, isNonGamePath, isValidGameScript } from '~/lib/runtime/game-file-filter';
+import { filterPublishFileRecord, isNonGamePath, isValidGameScript } from '~/lib/runtime/game-file-filter';
 import {
   createPublishModuleCollector,
   FORTZ_MODULE_PREFIX,
@@ -2735,7 +2735,21 @@ export function buildFallbackHtml(
       .map(([path]) => cleanWorkDirRelativePath(path)),
   );
   const liveAssets = Object.fromEntries(Object.entries(imageAssets).filter(([path]) => livePaths.has(path)));
-  const assetRuntime = buildGeneratedAssetRuntimeScript(liveAssets);
+
+  /*
+   * Inline asset references before injecting the resolver script. Running this
+   * replacement afterwards also rewrote the resolver's own JSON path records,
+   * which doubled the size of every asset in the published HTML. For publish
+   * builds, assets already inlined into CSS/HTML/JS are left out of the
+   * runtime records so the bytes are stored only once.
+   */
+  bundled = inlineGeneratedAssetUrls(bundled, liveAssets);
+  const runtimeAssets = options.publish
+    ? Object.fromEntries(
+        Object.entries(liveAssets).filter(([, asset]) => asset?.dataUrl && !bundled.includes(asset.dataUrl)),
+      )
+    : liveAssets;
+  const assetRuntime = buildGeneratedAssetRuntimeScript(runtimeAssets);
 
   if (bundled.includes('<head>')) {
     bundled = bundled.replace('<head>', `<head>\n  <meta charset="UTF-8" />\n${mathUtilsScript}\n${assetRuntime}`);
@@ -2848,7 +2862,7 @@ export function buildFallbackHtml(
    * (Puter strip, unpkg->jsDelivr, three import map, storage shim, audio
    * unlock) so the Studio preview runs exactly like thefortz.me copy.
    */
-  const finalHtml = inlineGeneratedAssetUrls(normalizeStudioGameHtml(bundled), liveAssets);
+  const finalHtml = normalizeStudioGameHtml(bundled);
 
   fortzDiag(options.publish ? 'publish:html-result' : 'preview:fallback-result', {
     htmlChars: finalHtml.length,
@@ -2872,9 +2886,10 @@ export function buildFallbackHtml(
 export function buildPublishHtml(
   files: Record<string, { type: string; content?: string } | undefined>,
   imageAssets: Record<string, GeneratedAsset> = {},
+  options: { keepPaths?: Iterable<string> } = {},
 ): string {
   const publishFiles: Record<string, { type: string; content?: string } | undefined> = {};
-  const filteredForPublish = filterGameFileRecord(files);
+  const filteredForPublish = filterPublishFileRecord(files, { keepPaths: options.keepPaths });
 
   for (const [path, dirent] of Object.entries(filteredForPublish.files)) {
     publishFiles[path] = dirent && typeof dirent === 'object' ? { ...dirent } : dirent;
@@ -2975,7 +2990,8 @@ export function buildPublishHtml(
     const graphPaths = new Set(
       Object.keys(collector.importMap).map((key) => key.slice(FORTZ_MODULE_PREFIX.length)),
     );
-    const bundledOnlyPaths = new Set(graphPaths);
+    const stylesheetPaths = new Set(Object.keys(collector.stylesheets));
+    const bundledOnlyPaths = new Set([...graphPaths, ...stylesheetPaths]);
     for (const item of collector.rewrites) {
       if (/\.(?:m?js|cjs|jsx)$/i.test(item.target)) {
         bundledOnlyPaths.add(item.target);
@@ -2988,6 +3004,19 @@ export function buildPublishHtml(
       }
     }
 
+    const styleBlocks = Object.entries(collector.stylesheets)
+      .map(([path, css]) => {
+        const safeCss = css.replace(/<\/style/gi, '<\\/style');
+        return `<style data-inlined="${path}">\n${safeCss}\n</style>`;
+      })
+      .join('\n');
+
+    if (styleBlocks) {
+      entryHtml = /<head[\s>]/i.test(entryHtml)
+        ? entryHtml.replace(/<head[\s>]/i, (match) => `${match}\n${styleBlocks}`)
+        : `${styleBlocks}\n${entryHtml}`;
+    }
+
     if (Object.keys(collector.importMap).length > 0) {
       const importMapScript = `<script type="importmap" data-fortz-publish-importmap>${JSON.stringify({
         imports: collector.importMap,
@@ -2998,6 +3027,7 @@ export function buildPublishHtml(
       fortzDiag('publish:import-map', {
         entries: [...referencedScripts],
         modules: [...graphPaths],
+        stylesheets: [...stylesheetPaths],
         rewrites: collector.rewrites.map((item) => `${item.from}: ${item.spec} -> ${item.target}`),
       });
     }

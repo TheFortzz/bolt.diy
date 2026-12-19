@@ -120,6 +120,10 @@ function isScriptPath(path: string): boolean {
   return /\.(?:m?js|cjs|jsx)$/i.test(path);
 }
 
+function isStylesheetPath(path: string): boolean {
+  return /\.(?:css|scss|sass|less|styl|stylus|pcss|postcss)$/i.test(path);
+}
+
 function targetFor(
   fromPath: string,
   spec: string,
@@ -417,6 +421,7 @@ export type PublishModuleCollector = {
   collect: (entryPath: string) => void;
   transformInlineModule: (source: string, fromPath: string) => string;
   importMap: Record<string, string>;
+  stylesheets: Record<string, string>;
   rewrites: ModuleUrlRewrite[];
 };
 
@@ -434,7 +439,29 @@ export function createPublishModuleCollector(
   };
   const collected = new Set<string>();
   const importMap: Record<string, string> = {};
+  const stylesheets: Record<string, string> = {};
   const rewrites: ModuleUrlRewrite[] = [];
+
+  const stylesheetModuleCode = (path: string, source: string): string => {
+    const css = source.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (match, _quote: string, ref: string) => {
+      if (/^(?:data:|blob:|https?:|\/\/|#)/i.test(ref.trim())) {
+        return match;
+      }
+      const target = resolveRelativePath(path, ref.trim());
+      const file = target ? lookup(target) : undefined;
+      return file?.dataUrl ? `url(${JSON.stringify(file.dataUrl)})` : match;
+    });
+    return [
+      `const __fortzCss = ${JSON.stringify(css)};`,
+      'try {',
+      `  const __fortzStyle = document.createElement('style');`,
+      `  __fortzStyle.setAttribute('data-fortz-css', ${JSON.stringify(path)});`,
+      '  __fortzStyle.textContent = __fortzCss;',
+      '  document.head.appendChild(__fortzStyle);',
+      '} catch (e) {}',
+      'export default {};',
+    ].join('\n');
+  };
 
   const rewriteToVirtual = (code: string, fromPath: string): string => {
     const replaceSpec = (match: string, prefix: string, _quote: string, spec: string): string => {
@@ -450,6 +477,18 @@ export function createPublishModuleCollector(
       const file = lookup(target);
       if (!file || file.text === undefined) {
         return match;
+      }
+
+      if (isStylesheetPath(target)) {
+        /* Side-effect CSS imports become real <style> tags in the HTML head.
+         * Keeping CSS out of the JS import map avoids parsing CSS as JS and
+         * lets the HTML builder inline CSS asset URLs normally. */
+        if (/^import\s+$/.test(prefix)) {
+          stylesheets[target] = file.text;
+          return '';
+        }
+        importMap[`${FORTZ_MODULE_PREFIX}${target}`] = moduleDataUrl(stylesheetModuleCode(target, file.text));
+        return `${prefix}"${FORTZ_MODULE_PREFIX}${target}"`;
       }
 
       collect(target);
@@ -473,6 +512,12 @@ export function createPublishModuleCollector(
       return;
     }
 
+    if (isStylesheetPath(path)) {
+      stylesheets[path] = file.text;
+      collected.add(path);
+      return;
+    }
+
     collected.add(path);
     let code = rewriteWorkerAndUrlPatterns(file.text, path, lookup, state, rewrites);
     code = rewriteToVirtual(code, path);
@@ -487,6 +532,7 @@ export function createPublishModuleCollector(
       return code;
     },
     importMap,
+    stylesheets,
     rewrites,
   };
 }

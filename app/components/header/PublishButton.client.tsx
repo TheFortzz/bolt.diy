@@ -6,7 +6,7 @@ import { bytesToDataUrl } from '~/lib/runtime/html5-game-import';
 import { getWebContainer } from '~/lib/webcontainer';
 import { toast } from 'react-toastify';
 import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
-import { filterGameFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
+import { filterPublishFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
 import { buildPublishHtml } from '~/lib/runtime/static-preview';
 
 /**
@@ -321,11 +321,13 @@ export function PublishButton() {
           path.replace(/^(?:\/home\/project\/|\/project\/|home\/project\/|project\/|\/|\.\/)+/, ''),
         ),
       );
-      const assetPayloads = Object.fromEntries(
-        Object.values(generatedAssets.get())
-          .filter((asset) => activeAssetPaths.has(asset.path))
-          .map((asset) => [asset.path, asset.dataUrl]),
+      const activeGeneratedAssets = Object.values(generatedAssets.get()).filter((asset) =>
+        activeAssetPaths.has(asset.path),
       );
+      const assetPayloads = Object.fromEntries(
+        activeGeneratedAssets.map((asset) => [asset.path, asset.dataUrl]),
+      );
+      const generatedAssetKeepPaths = activeGeneratedAssets.map((asset) => asset.path);
 
       /*
        * Collect the ACTUAL bytes for every binary file — regardless of how the
@@ -426,13 +428,15 @@ export function PublishButton() {
         }
       }
 
-      const filteredForPublish = filterGameFileRecord(projectFiles as Record<string, any>);
+      const filteredForPublish = filterPublishFileRecord(projectFiles as Record<string, any>, {
+        keepPaths: generatedAssetKeepPaths,
+      });
       const publishFiles: Record<string, any> = { ...filteredForPublish.files };
 
       const assetsForPublish: Record<string, GeneratedAsset> = {};
       for (const [rawPath, dataUrl] of Object.entries(assetPayloads)) {
         const path = normalizeGameFilePath(rawPath);
-        if (!path || !dataUrl) {
+        if (!path || !dataUrl || !publishFiles[path]) {
           continue;
         }
         assetsForPublish[path] = {
@@ -442,11 +446,16 @@ export function PublishButton() {
           byteLength: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
         };
       }
+      const publishAssetPayloads = Object.fromEntries(
+        Object.values(assetsForPublish).map((asset) => [asset.path, asset.dataUrl]),
+      );
 
       let prebuiltHtml = '';
       let prebuiltHtmlError = '';
       try {
-        prebuiltHtml = buildPublishHtml(publishFiles as any, assetsForPublish);
+        prebuiltHtml = buildPublishHtml(publishFiles as any, assetsForPublish, {
+          keepPaths: generatedAssetKeepPaths,
+        });
       } catch (error) {
         prebuiltHtmlError = error instanceof Error ? error.message : String(error);
         fortzDiag('publish:html-build-failed', { message: prebuiltHtmlError });
@@ -461,12 +470,12 @@ export function PublishButton() {
         prebuiltHtmlChars: prebuiltHtml.length,
         prebuiltHtmlError,
         files: summarizeFortzFiles(publishFiles),
-        assets: Object.entries(assetPayloads).map(([path, dataUrl]) => ({
+        assets: Object.entries(publishAssetPayloads).map(([path, dataUrl]) => ({
           path,
           dataUrlChars: dataUrl.length,
           bytes: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
         })),
-        analysis: analyzeFortzProjectFiles(publishFiles, Object.keys(assetPayloads)),
+        analysis: analyzeFortzProjectFiles(publishFiles, Object.keys(publishAssetPayloads)),
       });
 
       if (window.parent !== window) {
@@ -540,7 +549,7 @@ export function PublishButton() {
                     thumbDataUrl,
                     updateGameId: editingGame?.id,
                     files: publishFiles,
-                    assets: assetPayloads,
+                    assets: publishAssetPayloads,
                     prebuiltHtml: prebuiltHtml || undefined,
                   },
                 },
@@ -563,7 +572,7 @@ export function PublishButton() {
             thumbDataUrl,
             updateGameId: editingGame?.id,
             files: publishFiles,
-            assets: assetPayloads,
+            assets: publishAssetPayloads,
             prebuiltHtml: prebuiltHtml || undefined,
           }),
         });
