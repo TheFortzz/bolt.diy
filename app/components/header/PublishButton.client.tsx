@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 import { filterPublishFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
 import { buildPublishHtml } from '~/lib/runtime/static-preview';
+import { optimizePublishAssets } from '~/lib/runtime/publish-assets';
 
 /**
  * Only genres that have artwork in https://thefortz.me/newcatagories — the
@@ -433,7 +434,7 @@ export function PublishButton() {
       });
       const publishFiles: Record<string, any> = { ...filteredForPublish.files };
 
-      const assetsForPublish: Record<string, GeneratedAsset> = {};
+      let assetsForPublish: Record<string, GeneratedAsset> = {};
       for (const [rawPath, dataUrl] of Object.entries(assetPayloads)) {
         const path = normalizeGameFilePath(rawPath);
         if (!path || !dataUrl || !publishFiles[path]) {
@@ -445,6 +446,22 @@ export function PublishButton() {
           dataUrl,
           byteLength: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
         };
+      }
+
+      /* Shrink large raster assets so the single-file HTML fits Appwrite's
+       * per-file upload limit. Original source files stay untouched. */
+      setPublishProgress('Optimizing large game images…');
+      const optimizedAssets = await optimizePublishAssets(assetsForPublish);
+      assetsForPublish = optimizedAssets.assets;
+      if (optimizedAssets.savedChars > 0) {
+        fortzDiag('publish:assets-optimized', {
+          savedChars: optimizedAssets.savedChars,
+          assets: Object.values(assetsForPublish).map((asset) => ({
+            path: asset.path,
+            type: asset.dataUrl.slice(0, asset.dataUrl.indexOf(';') + 1),
+            dataUrlChars: asset.dataUrl.length,
+          })),
+        });
       }
       const publishAssetPayloads = Object.fromEntries(
         Object.values(assetsForPublish).map((asset) => [asset.path, asset.dataUrl]),

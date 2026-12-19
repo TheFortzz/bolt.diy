@@ -2739,17 +2739,13 @@ export function buildFallbackHtml(
   /*
    * Inline asset references before injecting the resolver script. Running this
    * replacement afterwards also rewrote the resolver's own JSON path records,
-   * which doubled the size of every asset in the published HTML. For publish
-   * builds, assets already inlined into CSS/HTML/JS are left out of the
-   * runtime records so the bytes are stored only once.
+   * which doubled the size of every asset in the published HTML. The runtime
+   * resolver still receives every asset because JS modules are stored as
+   * base64 import-map entries; HTML/CSS inlining cannot see their references,
+   * and the game may load the same asset from both CSS and JS.
    */
   bundled = inlineGeneratedAssetUrls(bundled, liveAssets);
-  const runtimeAssets = options.publish
-    ? Object.fromEntries(
-        Object.entries(liveAssets).filter(([, asset]) => asset?.dataUrl && !bundled.includes(asset.dataUrl)),
-      )
-    : liveAssets;
-  const assetRuntime = buildGeneratedAssetRuntimeScript(runtimeAssets);
+  const assetRuntime = buildGeneratedAssetRuntimeScript(liveAssets);
 
   if (bundled.includes('<head>')) {
     bundled = bundled.replace('<head>', `<head>\n  <meta charset="UTF-8" />\n${mathUtilsScript}\n${assetRuntime}`);
