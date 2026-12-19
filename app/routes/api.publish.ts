@@ -5,6 +5,7 @@ import { cleanWorkDirRelativePath } from '~/utils/diff';
 import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/generated-assets';
 import { mathUtilsScript } from '~/lib/runtime/static-preview';
 import { filterGameFileRecord } from '~/lib/runtime/game-file-filter';
+import { attachVideoToGame, resolveVideoConfig } from '~/lib/server/appwrite-video';
 
 const DEFAULT_ENDPOINT = 'https://fra.cloud.appwrite.io/v1';
 const DEFAULT_PROJECT_ID = '6a83071d00217ab38269';
@@ -35,8 +36,12 @@ const publishInputSchema = z.object({
       'Published binary assets exceed the 24 MB total transfer budget.',
     ),
   files: z.record(z.unknown()).default({}),
+  /** Final self-contained HTML built by Studio; stored as-is when present. */
+  prebuiltHtml: z.string().max(60_000_000).optional(),
   creatorName: z.string().trim().max(100).optional(),
   creatorId: z.string().trim().max(100).optional(),
+  /** Optional preview video already uploaded to the games storage bucket. */
+  videoFileId: z.string().trim().regex(/^[A-Za-z0-9._-]{1,64}$/).optional(),
 });
 
 function escapeHtml(value: string): string {
@@ -164,7 +169,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
 
   try {
     const input = publishInputSchema.parse(await request.json());
-    const { title, genre, description, thumbDataUrl, creatorName, creatorId } = input;
+    const { title, genre, description, thumbDataUrl, creatorName, creatorId, videoFileId } = input;
     const client = new Client()
       .setEndpoint(env?.APPWRITE_ENDPOINT || process.env.APPWRITE_ENDPOINT || DEFAULT_ENDPOINT)
       .setProject(env?.APPWRITE_PROJECT_ID || process.env.APPWRITE_PROJECT_ID || DEFAULT_PROJECT_ID);
@@ -239,7 +244,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       ),
     );
 
-    let htmlContent = inlineProjectFiles(cleanFiles, title);
+    let htmlContent = input.prebuiltHtml?.trim() ? input.prebuiltHtml : inlineProjectFiles(cleanFiles, title);
 
     /*
      * Inline binary assets. Binary files are not project source and never
@@ -357,7 +362,35 @@ export async function action({ context, request }: ActionFunctionArgs) {
         ],
       );
 
-      return json({ success: true, id: doc.$id, title, status: 'pending', htmlUrl, thumbUrl });
+      let videoWarning = '';
+
+      if (videoFileId) {
+        const videoConfig = resolveVideoConfig(env as unknown as Record<string, string | undefined> | undefined);
+
+        if (videoConfig) {
+          const attached = await attachVideoToGame(videoConfig, {
+            gameId: doc.$id,
+            videoFileId,
+          });
+
+          if (!attached.ok) {
+            videoWarning = attached.error;
+          } else if (attached.warning) {
+            videoWarning = attached.warning;
+          }
+        }
+      }
+
+      return json({
+        success: true,
+        id: doc.$id,
+        title,
+        status: 'pending',
+        htmlUrl,
+        thumbUrl,
+        videoFileId: videoFileId || '',
+        videoWarning,
+      });
     } catch (error) {
       await Promise.all(uploadedFileIds.map((fileId) => storage.deleteFile(bucketId, fileId).catch(() => undefined)));
       throw error;

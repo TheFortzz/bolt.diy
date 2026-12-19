@@ -56,6 +56,39 @@
   will-change: transform;
 }
 
+.fortz-publish-progress-track--large {
+  height: 12px;
+  padding: 2px;
+  border-color: rgba(196, 181, 253, 0.24);
+  background: rgba(4, 5, 26, 0.9);
+}
+
+.fortz-publish-progress-fill {
+  position: relative;
+  height: 100%;
+  min-width: 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #8b5cf6 52%, #fb923c 100%);
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.7), 0 0 8px rgba(56, 189, 248, 0.55);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fortz-publish-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.55) 48%, transparent 76%);
+  transform: translateX(-100%);
+  animation: fortzPublishProgressShine 1.4s linear infinite;
+}
+
+@keyframes fortzPublishProgressShine {
+  to {
+    transform: translateX(100%);
+  }
+}
+
 @keyframes fortzPublishProgressSweep {
   from {
     transform: translateX(-110%);

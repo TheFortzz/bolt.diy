@@ -267,6 +267,7 @@ export function GameImportModal({ open, onClose }: GameImportModalProps) {
             onClick={() => void handleContinue()}
             disabled={!selection || validating || importing || buildBusy}
             className="flex items-center gap-2 rounded-xl border border-blue-200/70 bg-[linear-gradient(135deg,#2563eb,#1d4ed8)] px-6 py-2.5 text-sm font-black text-white shadow-[0_10px_24px_rgba(37,99,235,.4)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+            style={{ background: 'linear-gradient(135deg, #2563eb, #1d4ed8)', color: '#ffffff' }}
           >
             {importing ? <span className="i-svg-spinners:90-ring-with-bg" /> : <span className="i-ph:arrow-right-bold" />}
             {importing ? 'Opening Game…' : 'Import & run game'}

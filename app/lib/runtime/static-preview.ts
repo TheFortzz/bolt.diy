@@ -3,8 +3,13 @@ import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/gene
 import { buildGeneratedAssetRuntimeScript } from '~/lib/runtime/generated-asset-runtime';
 import { looksLikeEsm, probeHtmlInlineScripts, probeModuleSyntax } from '~/lib/runtime/js-syntax';
 import { fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
-import { isNonGamePath, isValidGameScript } from '~/lib/runtime/game-file-filter';
-import { inlineModuleRelativeUrls } from '~/lib/runtime/publish-inline';
+import { filterPublishFileRecord, isNonGamePath, isValidGameScript } from '~/lib/runtime/game-file-filter';
+import {
+  createPublishModuleCollector,
+  FORTZ_MODULE_PREFIX,
+  inlineModuleRelativeUrls,
+  resolveRelativeModulePath,
+} from '~/lib/runtime/publish-inline';
 
 /*
  * Port ranges served by the Studio's own embedded static servers. The ranges
@@ -2271,6 +2276,7 @@ export const normalizeServerPreviewHtml: (html: string, moduleHints?: Array<Stat
 export function buildFallbackHtml(
   files: Record<string, { type: string; content?: string } | undefined>,
   imageAssets: Record<string, GeneratedAsset> = {},
+  options: { publish?: boolean } = {},
 ): string | undefined {
   let htmlContent: string | undefined;
 
@@ -2345,6 +2351,12 @@ export function buildFallbackHtml(
   for (const file of sourceFiles) {
     fallbackTextByPath[file.path] = file.content;
   }
+  const fallbackAssetDataByPath: Record<string, string> = {};
+  for (const [assetPath, asset] of Object.entries(imageAssets)) {
+    if (asset?.dataUrl) {
+      fallbackAssetDataByPath[cleanWorkDirRelativePath(assetPath)] = asset.dataUrl;
+    }
+  }
   const fallbackUrlRewrites: string[] = [];
   const runtimeReferencedFiles = new Set<string>();
   for (const file of sourceFiles) {
@@ -2354,9 +2366,13 @@ export function buildFallbackHtml(
     try {
       const rewritten = inlineModuleRelativeUrls(file.content, file.path, (target) => {
         const text = fallbackTextByPath[target];
-        return text === undefined ? undefined : { text };
-      });
-      if (rewritten.rewrites.length) {
+        const dataUrl = fallbackAssetDataByPath[target];
+        if (text === undefined && dataUrl === undefined) {
+          return undefined;
+        }
+        return { text, dataUrl };
+      }, 0, { bundleImports: options.publish === true });
+      if (rewritten.rewrites.length || options.publish === true) {
         file.content = rewritten.code;
         for (const item of rewritten.rewrites) {
           fallbackUrlRewrites.push(`${item.from}: ${item.spec} -> ${item.target}`);
@@ -2719,6 +2735,16 @@ export function buildFallbackHtml(
       .map(([path]) => cleanWorkDirRelativePath(path)),
   );
   const liveAssets = Object.fromEntries(Object.entries(imageAssets).filter(([path]) => livePaths.has(path)));
+
+  /*
+   * Inline asset references before injecting the resolver script. Running this
+   * replacement afterwards also rewrote the resolver's own JSON path records,
+   * which doubled the size of every asset in the published HTML. The runtime
+   * resolver still receives every asset because JS modules are stored as
+   * base64 import-map entries; HTML/CSS inlining cannot see their references,
+   * and the game may load the same asset from both CSS and JS.
+   */
+  bundled = inlineGeneratedAssetUrls(bundled, liveAssets);
   const assetRuntime = buildGeneratedAssetRuntimeScript(liveAssets);
 
   if (bundled.includes('<head>')) {
@@ -2805,24 +2831,26 @@ export function buildFallbackHtml(
 })();
 </script>`;
 
-  if (bundled.includes('</body>')) {
-    bundled = bundled.replace(
-      '</body>',
-      `${focusHelper}\n${errorOverlayScript}\n${missingReporter}\n${syntaxReporter}\n${previewWatchdogScript}\n</body>`,
-    );
-  } else {
-    bundled =
-      bundled +
-      '\n' +
-      focusHelper +
-      '\n' +
-      errorOverlayScript +
-      '\n' +
-      missingReporter +
-      '\n' +
-      syntaxReporter +
-      '\n' +
-      previewWatchdogScript;
+  if (!options.publish) {
+    if (bundled.includes('</body>')) {
+      bundled = bundled.replace(
+        '</body>',
+        `${focusHelper}\n${errorOverlayScript}\n${missingReporter}\n${syntaxReporter}\n${previewWatchdogScript}\n</body>`,
+      );
+    } else {
+      bundled =
+        bundled +
+        '\n' +
+        focusHelper +
+        '\n' +
+        errorOverlayScript +
+        '\n' +
+        missingReporter +
+        '\n' +
+        syntaxReporter +
+        '\n' +
+        previewWatchdogScript;
+    }
   }
 
   /*
@@ -2830,9 +2858,9 @@ export function buildFallbackHtml(
    * (Puter strip, unpkg->jsDelivr, three import map, storage shim, audio
    * unlock) so the Studio preview runs exactly like thefortz.me copy.
    */
-  const finalHtml = inlineGeneratedAssetUrls(normalizeStudioGameHtml(bundled), liveAssets);
+  const finalHtml = normalizeStudioGameHtml(bundled);
 
-  fortzDiag('preview:fallback-result', {
+  fortzDiag(options.publish ? 'publish:html-result' : 'preview:fallback-result', {
     htmlChars: finalHtml.length,
     inlinedFiles: [...inlinedFiles],
     strippedRefs,
@@ -2844,4 +2872,172 @@ export function buildFallbackHtml(
   });
 
   return finalHtml;
+}
+
+/**
+ * Build the final, self-contained playable HTML that is stored as-is by the
+ * game site. It uses the same packager as the Studio preview so a game that
+ * runs in Studio runs after publishing too.
+ */
+export function buildPublishHtml(
+  files: Record<string, { type: string; content?: string } | undefined>,
+  imageAssets: Record<string, GeneratedAsset> = {},
+  options: { keepPaths?: Iterable<string> } = {},
+): string {
+  const publishFiles: Record<string, { type: string; content?: string } | undefined> = {};
+  const filteredForPublish = filterPublishFileRecord(files, { keepPaths: options.keepPaths });
+
+  for (const [path, dirent] of Object.entries(filteredForPublish.files)) {
+    publishFiles[path] = dirent && typeof dirent === 'object' ? { ...dirent } : dirent;
+  }
+
+  const textByPath: Record<string, string> = {};
+  for (const [path, dirent] of Object.entries(publishFiles)) {
+    if (dirent?.type === 'file' && typeof dirent.content === 'string') {
+      textByPath[cleanWorkDirRelativePath(path)] = dirent.content;
+    }
+  }
+
+  const assetByPath: Record<string, string> = {};
+  for (const [assetPath, asset] of Object.entries(imageAssets)) {
+    if (asset?.dataUrl) {
+      assetByPath[cleanWorkDirRelativePath(assetPath)] = asset.dataUrl;
+    }
+  }
+
+  const lookup = (target: string) => {
+    const text = textByPath[target];
+    const dataUrl = assetByPath[target];
+    if (text === undefined && dataUrl === undefined) {
+      return undefined;
+    }
+    return { text, dataUrl };
+  };
+
+  const entryKey =
+    Object.keys(publishFiles).find((path) => cleanWorkDirRelativePath(path).toLowerCase() === 'index.html') ||
+    Object.keys(publishFiles).find((path) => /\.html?$/i.test(path));
+  const entryPath = entryKey ? cleanWorkDirRelativePath(entryKey) : null;
+  let entryHtml = entryKey ? publishFiles[entryKey]?.content : undefined;
+
+  if (entryHtml && entryPath) {
+    const collector = createPublishModuleCollector(lookup);
+    const referencedScripts = new Set<string>();
+
+    /* Inline module scripts in index.html can import project files too. */
+    entryHtml = entryHtml.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (tag, attrs: string, body: string) => {
+      const attrText = String(attrs || '');
+      if (/\bsrc\s*=/i.test(attrText)) {
+        return tag;
+      }
+      if (!/\btype\s*=\s*["']?module\b/i.test(attrText)) {
+        return tag;
+      }
+      if (!/\b(?:from\s*["']\.|import\s*["']\.|import\s*\(\s*["']\.)/.test(body)) {
+        return tag;
+      }
+      return `<script${attrText}>${collector.transformInlineModule(body, entryPath)}</script>`;
+    });
+
+    const entryDir = entryPath.includes('/') ? entryPath.slice(0, entryPath.lastIndexOf('/') + 1) : '';
+    const scriptSrcRe = /<script\b([^>]*)>/gi;
+    let scriptMatch: RegExpExecArray | null;
+    while ((scriptMatch = scriptSrcRe.exec(entryHtml)) !== null) {
+      const attrText = scriptMatch[1] || '';
+      const src = attrText.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
+      if (!src || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) {
+        continue;
+      }
+
+      const normalizedSrc = src.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '');
+      const target = resolveRelativeModulePath(entryDir + 'index.placeholder', `./${normalizedSrc}`);
+      if (!target) {
+        continue;
+      }
+
+      const targetText = textByPath[target];
+      if (targetText === undefined || !/\.(?:m?js|cjs|jsx)$/i.test(target)) {
+        continue;
+      }
+
+      const isModule =
+        /\btype\s*=\s*["']?module\b/i.test(attrText) || /\.mjs$/i.test(target) || looksLikeEsm(targetText);
+      if (!isModule) {
+        continue;
+      }
+
+      collector.collect(target);
+      referencedScripts.add(target);
+    }
+
+    for (const target of referencedScripts) {
+      const rawKey = Object.keys(publishFiles).find((path) => cleanWorkDirRelativePath(path) === target);
+      if (rawKey && publishFiles[rawKey]?.type === 'file') {
+        publishFiles[rawKey] = {
+          ...publishFiles[rawKey],
+          content: `import ${JSON.stringify(FORTZ_MODULE_PREFIX + target)};`,
+        };
+      }
+    }
+
+    /* Collected modules and worker-only scripts live in the published
+     * bundle; remove their source files so the preview builder cannot inject
+     * them a second time as scripts. */
+    const graphPaths = new Set(
+      Object.keys(collector.importMap).map((key) => key.slice(FORTZ_MODULE_PREFIX.length)),
+    );
+    const stylesheetPaths = new Set(Object.keys(collector.stylesheets));
+    const bundledOnlyPaths = new Set([...graphPaths, ...stylesheetPaths]);
+    for (const item of collector.rewrites) {
+      if (/\.(?:m?js|cjs|jsx)$/i.test(item.target)) {
+        bundledOnlyPaths.add(item.target);
+      }
+    }
+    for (const rawKey of Object.keys(publishFiles)) {
+      const norm = cleanWorkDirRelativePath(rawKey);
+      if (norm !== entryPath && bundledOnlyPaths.has(norm) && !referencedScripts.has(norm)) {
+        delete publishFiles[rawKey];
+      }
+    }
+
+    const styleBlocks = Object.entries(collector.stylesheets)
+      .map(([path, css]) => {
+        const safeCss = css.replace(/<\/style/gi, '<\\/style');
+        return `<style data-inlined="${path}">\n${safeCss}\n</style>`;
+      })
+      .join('\n');
+
+    if (styleBlocks) {
+      entryHtml = /<head[\s>]/i.test(entryHtml)
+        ? entryHtml.replace(/<head[\s>]/i, (match) => `${match}\n${styleBlocks}`)
+        : `${styleBlocks}\n${entryHtml}`;
+    }
+
+    if (Object.keys(collector.importMap).length > 0) {
+      const importMapScript = `<script type="importmap" data-fortz-publish-importmap>${JSON.stringify({
+        imports: collector.importMap,
+      })}</script>`;
+      entryHtml = /<head[\s>]/i.test(entryHtml)
+        ? entryHtml.replace(/<head[\s>]/i, (match) => `${match}\n${importMapScript}`)
+        : `${importMapScript}\n${entryHtml}`;
+      fortzDiag('publish:import-map', {
+        entries: [...referencedScripts],
+        modules: [...graphPaths],
+        stylesheets: [...stylesheetPaths],
+        rewrites: collector.rewrites.map((item) => `${item.from}: ${item.spec} -> ${item.target}`),
+      });
+    }
+  }
+
+  if (entryKey) {
+    publishFiles[entryKey] = { ...(publishFiles[entryKey] as { type: string; content?: string }), content: entryHtml };
+  }
+
+  const html = buildFallbackHtml(publishFiles, imageAssets, { publish: true });
+
+  if (!html) {
+    throw new Error('The game has no index.html (or JavaScript) entry to publish.');
+  }
+
+  return html;
 }

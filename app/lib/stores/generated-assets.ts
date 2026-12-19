@@ -31,7 +31,32 @@ export function inlineGeneratedAssetUrls(html: string, assets: Record<string, Ge
   const urls = new Map<string, string>();
 
   for (const asset of Object.values(assets)) {
-    urls.set(normalizeAssetReference(asset.path), asset.dataUrl);
+    const normalized = normalizeAssetReference(asset.path);
+    if (!normalized) {
+      continue;
+    }
+
+    urls.set(normalized, asset.dataUrl);
+
+    // Files under public/ are served from the site root: /art/logo.png and
+    // ./art/logo.png both mean public/art/logo.png.
+    if (normalized.startsWith('public/') && !urls.has(normalized.slice('public/'.length))) {
+      urls.set(normalized.slice('public/'.length), asset.dataUrl);
+    }
+
+    const base = normalized.split('/').pop();
+    if (base && !urls.has(base)) {
+      let baseIsUnique = true;
+      for (const other of Object.values(assets)) {
+        if (normalizeAssetReference(other.path).split('/').pop() === base && normalizeAssetReference(other.path) !== normalized) {
+          baseIsUnique = false;
+          break;
+        }
+      }
+      if (baseIsUnique) {
+        urls.set(base, asset.dataUrl);
+      }
+    }
   }
 
   const replacePath = (rawPath: string) => urls.get(normalizeAssetReference(rawPath));
