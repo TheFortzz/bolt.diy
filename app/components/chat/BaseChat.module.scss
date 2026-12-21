@@ -50,9 +50,9 @@
   border: 1.5px solid transparent;
   border-radius: 18px;
 
-  /* Red-to-magenta body with a violet → indigo → green gradient edge. */
+  /* Amber-to-orange body with a violet → indigo → green gradient edge. */
   background:
-    linear-gradient(358deg, #c10c0cf0, #a22a86f7) padding-box,
+    linear-gradient(358deg, #c17a0cf0, #a2532af7) padding-box,
     linear-gradient(167deg, #a855f7, #4222ee 52%, #91f472) border-box;
   box-shadow:
     inset 0 1px #ffffff12,
@@ -74,7 +74,7 @@
 
   &:focus-within {
     background:
-      linear-gradient(358deg, #c10c0cf0, #a22a86f7) padding-box,
+      linear-gradient(358deg, #c17a0cf0, #a2532af7) padding-box,
       linear-gradient(167deg, #a855f7, #4222ee 52%, #91f472) border-box;
     box-shadow:
       inset 0 1px #ffffff12,
