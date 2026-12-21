@@ -2,6 +2,24 @@ import type { GeneratedAsset } from '~/lib/stores/generated-assets';
 
 const OPTIMIZABLE_IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g);base64,/i;
 const MIN_OPTIMIZE_CHARS = 350_000;
+const MAX_IMAGE_SIDE = 2048;
+const WEBP_QUALITY = 0.82;
+
+export type PublishAssetProgress = {
+  processed: number;
+  total: number;
+  path: string;
+};
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
 
 function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -12,10 +30,43 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the optimized image.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function encodeWebp(canvas: HTMLCanvasElement): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof canvas.toBlob !== 'function') {
+      resolve(canvas.toDataURL('image/webp', WEBP_QUALITY));
+      return;
+    }
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('Could not encode image asset.'));
+          return;
+        }
+
+        blobToDataUrl(blob).then(resolve, reject);
+      },
+      'image/webp',
+      WEBP_QUALITY,
+    );
+  });
+}
+
 async function optimizeImageAsset(asset: GeneratedAsset): Promise<GeneratedAsset> {
   if (!OPTIMIZABLE_IMAGE_DATA_URL.test(asset.dataUrl) || asset.dataUrl.length < MIN_OPTIMIZE_CHARS) {
     return asset;
   }
+
+  let canvas: HTMLCanvasElement | undefined;
 
   try {
     const image = await loadImage(asset.dataUrl);
@@ -26,67 +77,84 @@ async function optimizeImageAsset(asset: GeneratedAsset): Promise<GeneratedAsset
       return asset;
     }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    /* Large textures and backgrounds shrink a lot when their longest side is
+     * capped; the game only displays them at screen size anyway. */
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(width, height));
+    const targetWidth = Math.max(1, Math.round(width * scale));
+    const targetHeight = Math.max(1, Math.round(height * scale));
 
-    const ctx = canvas.getContext('2d');
+    canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext('2d', { alpha: true });
 
     if (!ctx) {
       return asset;
     }
 
-    ctx.drawImage(image, 0, 0);
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+    image.src = '';
 
-    let best = asset.dataUrl;
+    const candidate = await encodeWebp(canvas);
 
-    for (const quality of [0.92, 0.82]) {
-      const candidate = canvas.toDataURL('image/webp', quality);
-
-      if (candidate.startsWith('data:image/webp') && candidate.length < best.length) {
-        best = candidate;
-      }
-    }
-
-    if (best.length >= asset.dataUrl.length * 0.98) {
+    if (!candidate.startsWith('data:image/webp') || candidate.length >= asset.dataUrl.length * 0.98) {
       return asset;
     }
 
     return {
       ...asset,
-      dataUrl: best,
-      byteLength: Math.floor(((best.length - best.indexOf(',') - 1) * 3) / 4),
+      dataUrl: candidate,
+      byteLength: Math.floor(((candidate.length - candidate.indexOf(',') - 1) * 3) / 4),
     };
   } catch {
     return asset;
+  } finally {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 }
 
 /**
  * Large PNG/JPEG assets dominate the published single-file HTML. Re-encode
- * them to WebP in the browser (same dimensions and alpha) when that makes the
- * file smaller, so the upload fits Appwrite's per-file limit. Game source
- * files keep their original paths; data URL MIME types work in img, CSS, and
- * canvas/WebGL loaders.
+ * them to WebP one at a time in the browser (same aspect ratio and alpha) when
+ * that makes the file smaller, so the upload fits Appwrite's per-file limit
+ * without freezing or crashing the tab. Game source files keep their original
+ * paths; data URL MIME types work in img, CSS, and canvas/WebGL loaders.
  */
 export async function optimizePublishAssets(
   assets: Record<string, GeneratedAsset>,
+  options: { onProgress?: (progress: PublishAssetProgress) => void } = {},
 ): Promise<{ assets: Record<string, GeneratedAsset>; savedChars: number }> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     return { assets, savedChars: 0 };
   }
 
-  const entries = await Promise.all(
-    Object.entries(assets).map(async ([path, asset]) => {
-      const optimized = await optimizeImageAsset(asset);
-      return [path, optimized] as const;
-    }),
-  );
-  const next = Object.fromEntries(entries);
-  const savedChars = Object.entries(assets).reduce(
-    (total, [path, asset]) => total + Math.max(0, asset.dataUrl.length - (next[path]?.dataUrl.length || 0)),
-    0,
-  );
+  const next: Record<string, GeneratedAsset> = { ...assets };
+  const candidates = Object.entries(assets)
+    .filter(([, asset]) => OPTIMIZABLE_IMAGE_DATA_URL.test(asset.dataUrl) && asset.dataUrl.length >= MIN_OPTIMIZE_CHARS)
+    .sort((left, right) => right[1].dataUrl.length - left[1].dataUrl.length);
+  const total = candidates.length;
+  let processed = 0;
+  let savedChars = 0;
+
+  if (total > 0) {
+    options.onProgress?.({ processed, total, path: candidates[0][0] });
+  }
+
+  for (const [path, asset] of candidates) {
+    await yieldToBrowser();
+
+    const optimized = await optimizeImageAsset(asset);
+    next[path] = optimized;
+    savedChars += Math.max(0, asset.dataUrl.length - optimized.dataUrl.length);
+    processed += 1;
+    options.onProgress?.({ processed, total, path });
+  }
 
   return { assets: next, savedChars };
 }

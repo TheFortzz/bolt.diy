@@ -711,7 +711,24 @@ export function PublishButton() {
       /* Shrink large raster assets so the single-file HTML fits Appwrite's
        * per-file upload limit. Original source files stay untouched. */
       setStage('Optimizing large game images…', 10);
-      const optimizedAssets = await optimizePublishAssets(assetsForPublish);
+      await new Promise<void>((resolve) => {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => resolve());
+        } else {
+          setTimeout(resolve, 0);
+        }
+      });
+      const optimizedAssets = await optimizePublishAssets(assetsForPublish, {
+        onProgress: ({ processed, total }) => {
+          const percent = 10 + Math.round((Math.min(processed, total) / Math.max(1, total)) * 10);
+          setStage(
+            total > 1
+              ? `Optimizing game images (${Math.min(processed + 1, total)}/${total})…`
+              : 'Optimizing large game images…',
+            percent,
+          );
+        },
+      });
       assetsForPublish = optimizedAssets.assets;
       if (optimizedAssets.savedChars > 0) {
         fortzDiag('publish:assets-optimized', {
@@ -726,6 +743,9 @@ export function PublishButton() {
       const publishAssetPayloads = Object.fromEntries(
         Object.values(assetsForPublish).map((asset) => [asset.path, asset.dataUrl]),
       );
+
+      setStage('Packing the playable game…', 20);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       let prebuiltHtml = '';
       let prebuiltHtmlError = '';
@@ -758,7 +778,7 @@ export function PublishButton() {
       // Upload the selected preview video first so a video failure stops the
       // publish before a game listing is created.
       if (videoFile) {
-        setStage('Uploading your preview video to Appwrite…', 16);
+        setStage('Uploading your preview video to Appwrite…', 22);
         uploadedVideo = await uploadPublishVideo(videoFile);
         fortzDiag('publish:video-uploaded', {
           fileId: uploadedVideo.fileId,
