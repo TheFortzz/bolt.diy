@@ -55,6 +55,7 @@ export type FortzGameLinkSource = {
   gameFileId?: string;
   codeFiles?: unknown;
   projectData?: unknown;
+  tags?: unknown;
 };
 
 export function fortzSlug(value: string): string {
@@ -123,6 +124,14 @@ export function buildFortzGameUrl(game: FortzGameLinkSource, allGames: FortzGame
   return `${FORTZ_SITE_ORIGIN}/@${encodeURIComponent(ownCreator)}/${encodeURIComponent(slug)}`;
 }
 
+/* Most published games store their HTML file id in the tags list as
+ * `html:<fileId>` instead of a top-level field. */
+function hasHtmlTag(tags: unknown): boolean {
+  const items = Array.isArray(tags) ? tags : typeof tags === 'string' ? tags.split(',') : [];
+
+  return items.some((item) => /^html:[A-Za-z0-9._-]+$/.test(String(item || '').trim()));
+}
+
 function isPublicGame(game: FortzGameLinkSource): boolean {
   if (!game || typeof game !== 'object' || !gameId(game)) {
     return false;
@@ -141,7 +150,8 @@ function isPublicGame(game: FortzGameLinkSource): boolean {
       game.fileId ||
       game.gameFileId ||
       game.codeFiles ||
-      game.projectData,
+      game.projectData ||
+      hasHtmlTag(game.tags),
   );
 }
 

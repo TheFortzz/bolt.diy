@@ -709,9 +709,9 @@ export function PublishButton() {
         };
       }
 
-      /* Shrink large raster assets so the single-file HTML fits Appwrite's
-       * per-file upload limit. Original source files stay untouched. */
-      setStage('Optimizing large game images…', 10);
+      /* Shrink raster assets so the single-file HTML stays small enough to
+       * upload and download fast. Original source files stay untouched. */
+      setStage('Shrinking game images…', 10);
       await new Promise<void>((resolve) => {
         if (typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => resolve());
@@ -724,8 +724,8 @@ export function PublishButton() {
           const percent = 10 + Math.round((Math.min(processed, total) / Math.max(1, total)) * 10);
           setStage(
             total > 1
-              ? `Optimizing game images (${Math.min(processed + 1, total)}/${total})…`
-              : 'Optimizing large game images…',
+              ? `Shrinking game images (${Math.min(processed + 1, total)}/${total})…`
+              : 'Shrinking game images…',
             percent,
           );
         },
@@ -734,6 +734,7 @@ export function PublishButton() {
       if (optimizedAssets.savedChars > 0) {
         fortzDiag('publish:assets-optimized', {
           savedChars: optimizedAssets.savedChars,
+          totalDataUrlChars: Object.values(assetsForPublish).reduce((sum, asset) => sum + asset.dataUrl.length, 0),
           assets: Object.values(assetsForPublish).map((asset) => ({
             path: asset.path,
             type: asset.dataUrl.slice(0, asset.dataUrl.indexOf(';') + 1),
