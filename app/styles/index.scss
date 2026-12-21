@@ -8,14 +8,14 @@
 @use 'components/toast.scss';
 
 /*
- * thefortz.me Games tab backdrop: a #1730b8 page with a 31% magenta wash
- * painted on top. Reproducing both layers (instead of one flat #5f21b7 block)
- * gives the studio the exact same colour and depth as the games grid.
+ * thefortz.me Games tab backdrop: the Games page paints its root with
+ * rgb(152 3 147). Use the same flat colour here so the studio matches the
+ * Games tab exactly.
  */
 html {
   height: 100%;
   width: 100%;
-  background-color: #1730b8 !important;
+  background-color: rgb(152 3 147) !important;
   background-image: none !important;
   color: #ffffff;
   overflow: hidden;
@@ -25,7 +25,7 @@ body {
   height: 100%;
   width: 100%;
   /* Same surface as the Games tab. */
-  background-color: #1730b8 !important;
+  background-color: rgb(152 3 147) !important;
   background-image: none !important;
   color: #ffffff;
   overflow: hidden;
