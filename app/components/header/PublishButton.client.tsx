@@ -10,6 +10,7 @@ import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/
 import { filterPublishFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
 import { buildPublishHtml } from '~/lib/runtime/static-preview';
 import { optimizePublishAssets } from '~/lib/runtime/publish-assets';
+import { resolvePublishedGameUrl } from '~/lib/runtime/publish-url';
 import { authStore } from '~/lib/auth/appwrite';
 import {
   attachPublishVideo,
@@ -885,14 +886,15 @@ export function PublishButton() {
         resultStatus = parentResult || resultStatus;
         fortzDiag('publish:site-bridge-result', { result: parentResult });
 
+        if (!resolvedGameId) {
+          setStage('Finding your published game…', 88);
+          resolvedGameId = await waitForPublishedGameId(finalTitle, publishStartedAt);
+        }
+
         if (uploadedVideo) {
           setStage('Linking your preview video to the published game…', 95);
           const creatorId = authStore.get().user?.$id;
-          const publishedId = editingGame?.id || await waitForPublishedGameId(finalTitle, publishStartedAt);
-
-          if (publishedId) {
-            resolvedGameId = publishedId;
-          }
+          const publishedId = resolvedGameId;
 
           try {
             const attached = await attachPublishVideo({
@@ -952,13 +954,17 @@ export function PublishButton() {
         window.dispatchEvent(new Event('thefortz-studio-editing-changed'));
       }
 
+      setStage('Building your game link…', 98);
+      const gameUrl = await resolvePublishedGameUrl(resolvedGameId, {
+        title: finalTitle,
+        creator: authStore.get().user?.name,
+      });
+
       setPublishPercent(100);
       setPublishProgress('Published!');
       setPublishedGame({
         title: finalTitle,
-        url: resolvedGameId
-          ? `https://thefortz.me/play/${encodeURIComponent(resolvedGameId)}`
-          : 'https://thefortz.me/games',
+        url: gameUrl,
         id: resolvedGameId,
         status: resultStatus,
         warning: videoWarning || undefined,
@@ -966,6 +972,7 @@ export function PublishButton() {
       });
       fortzDiag('publish:completed', {
         gameId: resolvedGameId || null,
+        url: gameUrl,
         status: resultStatus,
         hasVideo: Boolean(uploadedVideo),
         videoWarning: videoWarning || '',
