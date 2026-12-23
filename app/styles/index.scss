@@ -8,14 +8,13 @@
 @use 'components/toast.scss';
 
 /*
- * thefortz.me Games tab backdrop: a blue-purple matching the Games tab.
- * #5f21b7 is the #1730b8 page colour with the 31% magenta wash on top, so it
- * reads purple with a blue lean instead of a red-purple.
+ * thefortz.me Studio backdrop: one deep purple on every page.
+ * rgb(41, 7, 90) is the Studio background colour.
  */
 html {
   height: 100%;
   width: 100%;
-  background-color: #5f21b7 !important;
+  background-color: rgb(41, 7, 90) !important;
   background-image: none !important;
   color: #ffffff;
   overflow: hidden;
@@ -24,8 +23,8 @@ html {
 body {
   height: 100%;
   width: 100%;
-  /* Same blue-purple surface as the Games tab. */
-  background-color: #5f21b7 !important;
+  /* Same deep purple surface as the Studio page. */
+  background-color: rgb(41, 7, 90) !important;
   background-image: none !important;
   color: #ffffff;
   overflow: hidden;

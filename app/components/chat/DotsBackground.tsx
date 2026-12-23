@@ -9,8 +9,9 @@ import { useEffect, useRef } from 'react';
  * the magenta background and the canvas sits behind the start cards.
  */
 
-const STEP = 8; // grid spacing (px)
-const SIZE = 5; // dot size (px)
+const STEP = 18; // grid spacing (px)
+const SIZE = 4; // dot size (px)
+const KEEP_ABOVE = 0.72; // keep only the top slice of seeds, so the field is sparse
 
 const BASE_COLORS: Array<[number, number, number]> = [
   [83, 177, 135],
@@ -92,8 +93,8 @@ export default function DotsBackground() {
         for (let y = 0; y < H; y += STEP) {
           const seed = hash(col, row);
 
-          // Remove many particles while preserving the pattern.
-          if (seed > 0.43) {
+          // Keep only a few particles, so the field stays very sparse.
+          if (seed > KEEP_ABOVE) {
             dots.push({
               x,
               y,

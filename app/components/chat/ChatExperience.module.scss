@@ -598,13 +598,11 @@
   }
 }
 
-/* Purple Studio Chat Surface */
+/* Purple Studio Chat Surface — matches the Studio background. */
 .Conversation {
   color: #f8fafc;
   scrollbar-color: rgba(216, 180, 254, 0.5) transparent;
-  background: radial-gradient(ellipse at 85% 0%, rgba(216, 180, 254, 0.22), transparent 48%),
-    radial-gradient(ellipse at 15% 100%, rgba(168, 85, 247, 0.2), transparent 52%),
-    linear-gradient(165deg, #381a60 0%, #2e1250 50%, #260d43 100%);
+  background: rgb(41, 7, 90);
 }
 
 .Avatar {
