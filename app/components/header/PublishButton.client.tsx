@@ -8,6 +8,7 @@ import { getWebContainer } from '~/lib/webcontainer';
 import { toast } from 'react-toastify';
 import { analyzeFortzProjectFiles, fortzDiag, summarizeFortzFiles } from '~/lib/runtime/studio-diagnostics';
 import { filterPublishFileRecord, normalizeGameFilePath } from '~/lib/runtime/game-file-filter';
+import { checkPublishFiles, collectProjectFilePaths } from '~/lib/runtime/publish-file-check';
 import { buildPublishHtml } from '~/lib/runtime/static-preview';
 import { optimizePublishAssets } from '~/lib/runtime/publish-assets';
 import { resolvePublishedGameUrl } from '~/lib/runtime/publish-url';
@@ -540,6 +541,19 @@ export function PublishButton() {
       return;
     }
 
+    const projectFiles = ((workbenchStore as any).files?.get?.() ?? files ?? {}) as Record<string, any>;
+    const publishFileCheck = checkPublishFiles(
+      collectProjectFilePaths(projectFiles, Object.keys(generatedAssets.get())),
+    );
+
+    if (!publishFileCheck.ok) {
+      setPublishError(publishFileCheck.error);
+      toast.error(publishFileCheck.error);
+      fortzDiag('publish:files-rejected', { rejected: publishFileCheck.rejected });
+
+      return;
+    }
+
     if (!finalTitle) {
       setPublishStep('details');
       toast.info('Enter a game name before continuing.');
@@ -569,9 +583,6 @@ export function PublishButton() {
       setStage('Preparing your game…', 5);
 
       const thumbDataUrl = previewThumb.startsWith('data:') ? previewThumb : undefined;
-
-      // Collect project files from the workbench store
-      const projectFiles = (workbenchStore as any).files?.get?.() ?? files ?? {};
 
       /*
        * Binary assets (sprites, audio, 3D models) are not project source, so
@@ -1721,8 +1732,10 @@ export function PublishButton() {
 
                       {publishError && (
                         <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2.5 text-xs leading-relaxed text-red-100">
-                          <div className="font-bold">Publish failed</div>
-                          <div className="mt-0.5">{publishError}</div>
+                          <div className="font-bold">
+                            {publishError.startsWith('Game rejected:') ? 'Publish blocked' : 'Publish failed'}
+                          </div>
+                          <div className="mt-0.5 whitespace-pre-line">{publishError}</div>
                         </div>
                       )}
 

@@ -5,6 +5,7 @@ import { cleanWorkDirRelativePath } from '~/utils/diff';
 import { inlineGeneratedAssetUrls, type GeneratedAsset } from '~/lib/stores/generated-assets';
 import { mathUtilsScript } from '~/lib/runtime/static-preview';
 import { filterGameFileRecord } from '~/lib/runtime/game-file-filter';
+import { checkPublishFiles } from '~/lib/runtime/publish-file-check';
 import { attachVideoToGame, resolveVideoConfig } from '~/lib/server/appwrite-video';
 
 const DEFAULT_ENDPOINT = 'https://fra.cloud.appwrite.io/v1';
@@ -169,6 +170,35 @@ export async function action({ context, request }: ActionFunctionArgs) {
 
   try {
     const input = publishInputSchema.parse(await request.json());
+
+    const requestedPaths: string[] = [];
+
+    for (const [path, value] of Object.entries(input.files)) {
+      if (value && typeof value === 'object' && 'type' in value && (value as { type?: string }).type === 'directory') {
+        continue;
+      }
+
+      const cleanPath = cleanWorkDirRelativePath(path);
+
+      if (cleanPath) {
+        requestedPaths.push(cleanPath);
+      }
+    }
+
+    for (const rawPath of Object.keys(input.assets || {})) {
+      const cleanPath = cleanWorkDirRelativePath(rawPath);
+
+      if (cleanPath) {
+        requestedPaths.push(cleanPath);
+      }
+    }
+
+    const publishFileCheck = checkPublishFiles(requestedPaths);
+
+    if (!publishFileCheck.ok) {
+      return json({ error: publishFileCheck.error, rejectedFiles: publishFileCheck.rejected }, { status: 400 });
+    }
+
     const { title, genre, description, thumbDataUrl, creatorName, creatorId, videoFileId } = input;
     const client = new Client()
       .setEndpoint(env?.APPWRITE_ENDPOINT || process.env.APPWRITE_ENDPOINT || DEFAULT_ENDPOINT)

@@ -2,6 +2,7 @@ import { json } from '@remix-run/cloudflare';
 import { Client, Databases, ID, Permission, Role, Storage } from 'appwrite';
 import { z } from 'zod';
 import { filterGameFileRecord } from '../../../app/lib/runtime/game-file-filter';
+import { checkPublishFiles } from '../../../app/lib/runtime/publish-file-check';
 
 const DEFAULT_ENDPOINT = 'https://fra.cloud.appwrite.io/v1';
 const DEFAULT_PROJECT_ID = '6a83071d00217ab38269';
@@ -120,6 +121,35 @@ export async function onRequest(context: any): Promise<Response> {
 
   try {
     const input = publishInputSchema.parse(await context.request.json());
+
+    const requestedPaths: string[] = [];
+
+    for (const [path, value] of Object.entries(input.files)) {
+      if (value && typeof value === 'object' && 'type' in value && (value as { type?: string }).type === 'directory') {
+        continue;
+      }
+
+      const cleanPath = cleanWorkDirRelativePath(path);
+
+      if (cleanPath) {
+        requestedPaths.push(cleanPath);
+      }
+    }
+
+    for (const rawPath of Object.keys(input.assets || {})) {
+      const cleanPath = cleanWorkDirRelativePath(rawPath);
+
+      if (cleanPath) {
+        requestedPaths.push(cleanPath);
+      }
+    }
+
+    const publishFileCheck = checkPublishFiles(requestedPaths);
+
+    if (!publishFileCheck.ok) {
+      return json({ error: publishFileCheck.error, rejectedFiles: publishFileCheck.rejected }, { status: 400 });
+    }
+
     const { title, genre, description, thumbDataUrl, creatorName, creatorId } = input;
 
     const client = new Client()
